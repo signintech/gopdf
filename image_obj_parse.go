@@ -17,7 +17,10 @@ import (
 
 type ColorSpaces string
 
-var MaxPngDecompressedSize int64 = 512 << 20 //11,585 × 11,585 px (~134 MP)
+// MaxPngDecompressedSize is the max size in bytes after unpacking a PNG image
+// with transparency (alpha). It protects against PNG files that use too much memory.
+// You can increase this value if you need to use larger PNG images.
+var MaxPngDecompressedSize int64 = 512 << 20 // 512 MiB (~11,585 x 11,585 px RGBA)
 
 const (
 	DeviceGray = "DeviceGray"

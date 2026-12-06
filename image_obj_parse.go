@@ -17,6 +17,8 @@ import (
 
 type ColorSpaces string
 
+var MaxPngDecompressedSize int64 = 512 << 20 //11,585 × 11,585 px (~134 MP)
+
 const (
 	DeviceGray = "DeviceGray"
 )
@@ -403,14 +405,27 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	// fmt.Printf("%d = ct[0]\n", ct[0])
 	// fmt.Printf("%x\n", md5.Sum(data))
 	if ct[0] >= 4 {
+
+		expectedSize, err := pngExpectedSize(w, h, bpc[0], ct[0])
+		if err != nil {
+			return err
+		}
+
 		zipReader, err := zlib.NewReader(bytes.NewReader(data))
 		if err != nil {
 			return err
 		}
 		defer zipReader.Close()
-		afterZipData, err := io.ReadAll(zipReader)
+
+		afterZipData, err := io.ReadAll(io.LimitReader(zipReader, expectedSize+1))
 		if err != nil {
 			return err
+		}
+		if int64(len(afterZipData)) > expectedSize {
+			return fmt.Errorf("decompressed PNG data exceeds expected size %d", expectedSize)
+		}
+		if int64(len(afterZipData)) < expectedSize {
+			return io.ErrUnexpectedEOF
 		}
 
 		var color []byte
@@ -472,6 +487,25 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	}
 
 	return nil
+}
+
+func pngExpectedSize(w, h int, bpc0 byte, ct0 byte) (int64, error) {
+	if w <= 0 || h <= 0 {
+		return 0, fmt.Errorf("invalid PNG dimensions: %dx%d", w, h)
+	}
+	if bpc0 != 8 {
+		return 0, fmt.Errorf("unsupported bit depth %d for alpha PNG", bpc0)
+	}
+	bytesPerPixel := int64(4)
+	if ct0 == 4 {
+		bytesPerPixel = 2
+	}
+	rowLen := 1 + bytesPerPixel*int64(w)
+	if rowLen <= 0 || int64(h) > MaxPngDecompressedSize/rowLen {
+		return 0, fmt.Errorf("PNG decompressed size exceeds limit")
+	}
+	expectedSize := rowLen * int64(h)
+	return expectedSize, nil
 }
 
 func compress(data []byte) ([]byte, error) {

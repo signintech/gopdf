@@ -3,10 +3,12 @@ package gopdf
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"strings"
 	"testing"
 )
@@ -162,5 +164,50 @@ func TestParsePngOversizedChunkLength(t *testing.T) {
 				t.Fatalf("expected error for oversized %s chunk, got nil", chunkType)
 			}
 		})
+	}
+}
+
+func TestParsePngAlphaZlibBombAndTruncated(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	img.SetRGBA(0, 0, color.RGBA{R: 1, G: 2, B: 3, A: 128})
+	var valid bytes.Buffer
+	if err := png.Encode(&valid, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	sigAndIHDR := valid.Bytes()[:8+25]
+
+	cases := []struct {
+		name    string
+		payload []byte
+		wantEOF bool
+	}{
+		{"zlib bomb", make([]byte, 1<<20), false},
+		{"truncated IDAT", []byte{0, 1}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			idat, err := compress(tc.payload)
+			if err != nil {
+				t.Fatalf("compress: %v", err)
+			}
+			var raw bytes.Buffer
+			raw.Write(sigAndIHDR)
+			raw.Write(pngChunk("IDAT", idat))
+			raw.Write(pngChunk("IEND", nil))
+
+			_, err = parseImg(bytes.NewReader(raw.Bytes()))
+			if err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+			if tc.wantEOF && !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("expected ErrUnexpectedEOF, got %v", err)
+			}
+		})
+	}
+}
+
+func TestPngExpectedSizeExceedsLimit(t *testing.T) {
+	if _, err := pngExpectedSize(20000, 20000, 8, 6); err == nil {
+		t.Fatal("expected error when PNG decompressed size exceeds limit, got nil")
 	}
 }

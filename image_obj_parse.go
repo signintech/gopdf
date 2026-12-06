@@ -301,11 +301,10 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	var trns []byte
 	var data []byte
 	for {
-		un, err := readUInt(f)
+		n, err := readUInt(f)
 		if err != nil {
 			return err
 		}
-		n := int(un)
 		typ, err := readBytes(f, 4)
 		// fmt.Printf(">>>>%+v-%s-%d\n", typ, string(typ), n)
 		if err != nil {
@@ -368,13 +367,13 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 		} else if string(typ) == "IEND" {
 			break
 		} else {
-			_, err = f.Seek(int64(n+4), 1) // skip
+			_, err = f.Seek(int64(n)+4, 1) // skip
 			if err != nil {
 				return err
 			}
 		}
 
-		if n <= 0 {
+		if n == 0 {
 			break
 		}
 	} // end for
@@ -510,8 +509,11 @@ func readInt(f *bytes.Reader) (int, error) {
 	return v, nil
 }
 
-func readBytes(f *bytes.Reader, len int) ([]byte, error) {
-	b := make([]byte, len)
+func readBytes(f *bytes.Reader, n uint) ([]byte, error) {
+	if n > uint(f.Len()) {
+		return nil, io.ErrUnexpectedEOF
+	}
+	b := make([]byte, n)
 	_, err := f.Read(b)
 	if err != nil {
 		return nil, err

@@ -135,3 +135,32 @@ func TestImageTrnsFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestReadBytesInvalidLength(t *testing.T) {
+	for _, n := range []uint{4, 1 << 30, 0xffffffff} {
+		if _, err := readBytes(bytes.NewReader([]byte{1, 2, 3}), n); err == nil {
+			t.Fatalf("readBytes(len=%d): expected error, got nil", n)
+		}
+	}
+}
+
+func TestParsePngOversizedChunkLength(t *testing.T) {
+	var valid bytes.Buffer
+	if err := png.Encode(&valid, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	sigAndIHDR := valid.Bytes()[:8+25]
+
+	for _, chunkType := range []string{"PLTE", "tRNS", "IDAT"} {
+		t.Run(chunkType, func(t *testing.T) {
+			var raw bytes.Buffer
+			raw.Write(sigAndIHDR)
+			_ = binary.Write(&raw, binary.BigEndian, uint32(0xffffffff))
+			raw.WriteString(chunkType)
+
+			if _, err := parseImg(bytes.NewReader(raw.Bytes())); err == nil {
+				t.Fatalf("expected error for oversized %s chunk, got nil", chunkType)
+			}
+		})
+	}
+}

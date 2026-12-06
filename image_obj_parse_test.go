@@ -207,7 +207,30 @@ func TestParsePngAlphaZlibBombAndTruncated(t *testing.T) {
 }
 
 func TestPngExpectedSizeExceedsLimit(t *testing.T) {
-	if _, err := pngExpectedSize(20000, 20000, 8, 6); err == nil {
+	if _, err := pngExpectedSize(20000, 20000, 8, 6, defaultMaxPngDecompressedSize); err == nil {
 		t.Fatal("expected error when PNG decompressed size exceeds limit, got nil")
+	}
+}
+
+func TestConfigImageMaxPngDecompressedSize(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 10, 10)) // expectedSize = 10*(1+4*10) = 410 bytes
+	img.SetRGBA(0, 0, color.RGBA{R: 1, G: 2, B: 3, A: 128})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	holder, err := ImageHolderByBytes(buf.Bytes())
+	if err != nil {
+		t.Fatalf("ImageHolderByBytes: %v", err)
+	}
+
+	var pdf GoPdf
+	pdf.Start(Config{
+		PageSize: *PageSizeA4,
+		Image:    ImageConfig{MaxPngDecompressedSize: 100},
+	})
+	pdf.AddPage()
+	if err := pdf.ImageByHolder(holder, 0, 0, &Rect{W: 10, H: 10}); err == nil {
+		t.Fatal("expected error when alpha PNG exceeds Config.Image.MaxPngDecompressedSize, got nil")
 	}
 }

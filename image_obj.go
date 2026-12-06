@@ -23,11 +23,11 @@ type ImageObj struct {
 	rawImgReader  *bytes.Reader
 	imginfo       imgInfo
 	pdfProtection *PDFProtection
-	//getRoot func() *GoPdf
+	getRoot       func() *GoPdf
 }
 
 func (i *ImageObj) init(funcGetRoot func() *GoPdf) {
-
+	i.getRoot = funcGetRoot
 }
 
 func (i *ImageObj) setProtection(p *PDFProtection) {
@@ -188,9 +188,14 @@ func (i *ImageObj) getRect() (*Rect, error) {
 }
 
 func (i *ImageObj) parse() error {
-
+	var maxPngSize int64
+	if i.getRoot != nil {
+		if root := i.getRoot(); root != nil {
+			maxPngSize = root.config.Image.MaxPngDecompressedSize
+		}
+	}
 	i.rawImgReader.Seek(0, 0)
-	imginfo, err := parseImg(i.rawImgReader)
+	imginfo, err := parseImgWithLimit(i.rawImgReader, maxPngSize)
 	if err != nil {
 		return err
 	}

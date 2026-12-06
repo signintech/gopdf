@@ -17,10 +17,7 @@ import (
 
 type ColorSpaces string
 
-// MaxPngDecompressedSize is the max size in bytes after unpacking a PNG image
-// with transparency (alpha). It protects against PNG files that use too much memory.
-// You can increase this value if you need to use larger PNG images.
-var MaxPngDecompressedSize int64 = 512 << 20 // 512 MiB (~11,585 x 11,585 px RGBA)
+const defaultMaxPngDecompressedSize int64 = 512 << 20 // 512 MiB (~11,585 x 11,585 px RGBA)
 
 const (
 	DeviceGray = "DeviceGray"
@@ -140,6 +137,13 @@ func parseImgByPath(path string) (imgInfo, error) {
 }
 
 func parseImg(raw *bytes.Reader) (imgInfo, error) {
+	return parseImgWithLimit(raw, defaultMaxPngDecompressedSize)
+}
+
+func parseImgWithLimit(raw *bytes.Reader, maxPngDecompressedSize int64) (imgInfo, error) {
+	if maxPngDecompressedSize <= 0 {
+		maxPngDecompressedSize = defaultMaxPngDecompressedSize
+	}
 	// fmt.Printf("----------\n")
 	var info imgInfo
 	raw.Seek(0, 0)
@@ -162,7 +166,7 @@ func parseImg(raw *bytes.Reader) (imgInfo, error) {
 		}
 
 	} else if formatname == "png" {
-		err = parsePng(raw, &info, imgConfig)
+		err = parsePng(raw, &info, imgConfig, maxPngDecompressedSize)
 		if err != nil {
 			return info, err
 		}
@@ -179,7 +183,7 @@ func parseImg(raw *bytes.Reader) (imgInfo, error) {
 		if err != nil {
 			return info, err
 		}
-		info, err = parseImg(bytes.NewReader(pngBuf.Bytes()))
+		info, err = parseImgWithLimit(bytes.NewReader(pngBuf.Bytes()), maxPngDecompressedSize)
 		if err != nil {
 			return info, err
 		}
@@ -215,7 +219,7 @@ func parseImgJpg(info *imgInfo, imgConfig image.Config) error {
 var pngMagicNumber = []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 var pngIHDR = []byte{0x49, 0x48, 0x44, 0x52}
 
-func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
+func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompressedSize int64) error {
 	// f := bytes.NewReader(raw)
 	f.Seek(0, 0)
 	b, err := readBytes(f, 8)
@@ -409,7 +413,7 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	// fmt.Printf("%x\n", md5.Sum(data))
 	if ct[0] >= 4 {
 
-		expectedSize, err := pngExpectedSize(w, h, bpc[0], ct[0])
+		expectedSize, err := pngExpectedSize(w, h, bpc[0], ct[0], maxDecompressedSize)
 		if err != nil {
 			return err
 		}
@@ -492,7 +496,7 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	return nil
 }
 
-func pngExpectedSize(w, h int, bpc0 byte, ct0 byte) (int64, error) {
+func pngExpectedSize(w, h int, bpc0 byte, ct0 byte, maxDecompressedSize int64) (int64, error) {
 	if w <= 0 || h <= 0 {
 		return 0, fmt.Errorf("invalid PNG dimensions: %dx%d", w, h)
 	}
@@ -504,7 +508,7 @@ func pngExpectedSize(w, h int, bpc0 byte, ct0 byte) (int64, error) {
 		bytesPerPixel = 2
 	}
 	rowLen := 1 + bytesPerPixel*int64(w)
-	if rowLen <= 0 || int64(h) > MaxPngDecompressedSize/rowLen {
+	if rowLen <= 0 || int64(h) > maxDecompressedSize/rowLen {
 		return 0, fmt.Errorf("PNG decompressed size exceeds limit")
 	}
 	expectedSize := rowLen * int64(h)

@@ -885,6 +885,70 @@ func setupDefaultA4PDF(t *testing.T) *GoPdf {
 	return &pdf
 }
 
+func TestImportPagesFromSourceKeepsPageSize(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config Config
+	}{
+		{"points", Config{PageSize: Rect{W: 72, H: 144}}},
+		{"millimeters", Config{Unit: UnitMM, PageSize: Rect{W: 25.4, H: 50.8}}},
+		{"custom unit", Config{ConversionForUnit: 2, PageSize: Rect{W: 36, H: 72}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var merged GoPdf
+			merged.Start(tc.config)
+			merged.SetCompressLevel(0)
+			sizes := []Rect{{W: 300, H: 500}, {W: 600, H: 400}}
+			for _, size := range sizes {
+				var src GoPdf
+				src.Start(Config{PageSize: size})
+				src.AddPage()
+				src.Line(10, 10, size.W-10, size.H-10)
+				b, err := src.GetBytesPdfReturnErr()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := merged.ImportPagesFromSource(b, "/MediaBox"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			merged.AddPage()
+			merged.Line(0, 0, 1, 1)
+			out, err := merged.GetBytesPdfReturnErr()
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := io.ReadSeeker(bytes.NewReader(out))
+			pages := merged.GetStreamPageSizes(&r)
+			for i, want := range append(sizes, Rect{W: 72, H: 144}) {
+				box := pages[i+1]["/MediaBox"]
+				if box["w"] != want.W || box["h"] != want.H {
+					t.Errorf("page %d size = %v x %v, want %v x %v", i+1, box["w"], box["h"], want.W, want.H)
+				}
+			}
+			// Both forms should be painted at their native size at the page origin.
+			if n := bytes.Count(out, []byte("1.0000 0 0 1.0000 0.0000 0.0000 cm /GOFPDITPL")); n != len(sizes) {
+				t.Errorf("got %d unscaled, untranslated forms, want %d", n, len(sizes))
+			}
+		})
+	}
+}
+
+func TestImportPagesFromSourceMissingBox(t *testing.T) {
+	var src, dst GoPdf
+	src.Start(Config{PageSize: *PageSizeA4})
+	src.AddPage()
+	src.Line(1, 1, 2, 2)
+	b, err := src.GetBytesPdfReturnErr()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst.Start(Config{PageSize: *PageSizeA4})
+	if err := dst.ImportPagesFromSource(b, "/TrimBox"); err == nil {
+		t.Fatal("expected an error for an absent TrimBox")
+	}
+}
+
 func TestImportPagesFromFile(t *testing.T) {
 	err := os.MkdirAll("./test/out", 0777)
 	if err != nil {

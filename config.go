@@ -43,6 +43,20 @@ type Config struct {
 	PageSize          Rect                // The default page size for all pages in the document
 	K                 float64             // Not sure
 	Protection        PDFProtectionConfig // Protection settings
+	Image             ImageConfig         // Image settings
+}
+
+// ImageConfig holds image settings.
+type ImageConfig struct {
+	// MaxPngDecompressedSize is the max size in bytes after unpacking a PNG image
+	// with transparency (alpha). It protects against PNG files that use too much memory.
+	// If 0 or less, the default limit (512 MiB) is used.
+	//
+	// Examples (for RGBA images):
+	//   64 * 1024 * 1024  (64 MiB)  ~ 4,096 x 4,096 px
+	//   128 * 1024 * 1024 (128 MiB) ~ 5,792 x 5,792 px
+	//   512 * 1024 * 1024 (512 MiB) ~ 11,585 x 11,585 px (default)
+	MaxPngDecompressedSize int64
 }
 
 func (c Config) getUnit() int {

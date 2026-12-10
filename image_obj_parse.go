@@ -17,6 +17,8 @@ import (
 
 type ColorSpaces string
 
+const defaultMaxPngDecompressedSize int64 = 512 << 20 // 512 MiB (~11,585 x 11,585 px RGBA)
+
 const (
 	DeviceGray = "DeviceGray"
 )
@@ -135,6 +137,13 @@ func parseImgByPath(path string) (imgInfo, error) {
 }
 
 func parseImg(raw *bytes.Reader) (imgInfo, error) {
+	return parseImgWithLimit(raw, defaultMaxPngDecompressedSize)
+}
+
+func parseImgWithLimit(raw *bytes.Reader, maxPngDecompressedSize int64) (imgInfo, error) {
+	if maxPngDecompressedSize <= 0 {
+		maxPngDecompressedSize = defaultMaxPngDecompressedSize
+	}
 	// fmt.Printf("----------\n")
 	var info imgInfo
 	raw.Seek(0, 0)
@@ -157,7 +166,7 @@ func parseImg(raw *bytes.Reader) (imgInfo, error) {
 		}
 
 	} else if formatname == "png" {
-		err = parsePng(raw, &info, imgConfig)
+		err = parsePng(raw, &info, imgConfig, maxPngDecompressedSize)
 		if err != nil {
 			return info, err
 		}
@@ -174,7 +183,7 @@ func parseImg(raw *bytes.Reader) (imgInfo, error) {
 		if err != nil {
 			return info, err
 		}
-		info, err = parseImg(bytes.NewReader(pngBuf.Bytes()))
+		info, err = parseImgWithLimit(bytes.NewReader(pngBuf.Bytes()), maxPngDecompressedSize)
 		if err != nil {
 			return info, err
 		}
@@ -210,7 +219,7 @@ func parseImgJpg(info *imgInfo, imgConfig image.Config) error {
 var pngMagicNumber = []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 var pngIHDR = []byte{0x49, 0x48, 0x44, 0x52}
 
-func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
+func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompressedSize int64) error {
 	// f := bytes.NewReader(raw)
 	f.Seek(0, 0)
 	b, err := readBytes(f, 8)
@@ -301,11 +310,10 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	var trns []byte
 	var data []byte
 	for {
-		un, err := readUInt(f)
+		n, err := readUInt(f)
 		if err != nil {
 			return err
 		}
-		n := int(un)
 		typ, err := readBytes(f, 4)
 		// fmt.Printf(">>>>%+v-%s-%d\n", typ, string(typ), n)
 		if err != nil {
@@ -368,13 +376,13 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 		} else if string(typ) == "IEND" {
 			break
 		} else {
-			_, err = f.Seek(int64(n+4), 1) // skip
+			_, err = f.Seek(int64(n)+4, 1) // skip
 			if err != nil {
 				return err
 			}
 		}
 
-		if n <= 0 {
+		if n == 0 {
 			break
 		}
 	} // end for
@@ -404,14 +412,27 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	// fmt.Printf("%d = ct[0]\n", ct[0])
 	// fmt.Printf("%x\n", md5.Sum(data))
 	if ct[0] >= 4 {
+
+		expectedSize, err := pngExpectedSize(w, h, bpc[0], ct[0], maxDecompressedSize)
+		if err != nil {
+			return err
+		}
+
 		zipReader, err := zlib.NewReader(bytes.NewReader(data))
 		if err != nil {
 			return err
 		}
 		defer zipReader.Close()
-		afterZipData, err := io.ReadAll(zipReader)
+
+		afterZipData, err := io.ReadAll(io.LimitReader(zipReader, expectedSize+1))
 		if err != nil {
 			return err
+		}
+		if int64(len(afterZipData)) > expectedSize {
+			return fmt.Errorf("decompressed PNG data exceeds expected size %d", expectedSize)
+		}
+		if int64(len(afterZipData)) < expectedSize {
+			return io.ErrUnexpectedEOF
 		}
 
 		var color []byte
@@ -475,6 +496,25 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config) error {
 	return nil
 }
 
+func pngExpectedSize(w, h int, bpc0 byte, ct0 byte, maxDecompressedSize int64) (int64, error) {
+	if w <= 0 || h <= 0 {
+		return 0, fmt.Errorf("invalid PNG dimensions: %dx%d", w, h)
+	}
+	if bpc0 != 8 {
+		return 0, fmt.Errorf("unsupported bit depth %d for alpha PNG", bpc0)
+	}
+	bytesPerPixel := int64(4)
+	if ct0 == 4 {
+		bytesPerPixel = 2
+	}
+	rowLen := 1 + bytesPerPixel*int64(w)
+	if rowLen <= 0 || int64(h) > maxDecompressedSize/rowLen {
+		return 0, fmt.Errorf("PNG decompressed size exceeds limit")
+	}
+	expectedSize := rowLen * int64(h)
+	return expectedSize, nil
+}
+
 func compress(data []byte) ([]byte, error) {
 	var results []byte
 	var buff bytes.Buffer
@@ -510,8 +550,11 @@ func readInt(f *bytes.Reader) (int, error) {
 	return v, nil
 }
 
-func readBytes(f *bytes.Reader, len int) ([]byte, error) {
-	b := make([]byte, len)
+func readBytes(f *bytes.Reader, n uint) ([]byte, error) {
+	if n > uint(f.Len()) {
+		return nil, io.ErrUnexpectedEOF
+	}
+	b := make([]byte, n)
 	_, err := f.Read(b)
 	if err != nil {
 		return nil, err

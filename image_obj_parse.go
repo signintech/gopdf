@@ -183,7 +183,7 @@ func parseImgWithLimit(raw *bytes.Reader, maxPngDecompressedSize int64) (imgInfo
 		if err != nil {
 			return info, err
 		}
-		info, err = parseImg(bytes.NewReader(pngBuf.Bytes()))
+		info, err = parseImgWithLimit(bytes.NewReader(pngBuf.Bytes()), maxPngDecompressedSize)
 		if err != nil {
 			return info, err
 		}

@@ -53,9 +53,9 @@ type ImageConfig struct {
 	// If 0 or less, the default limit (512 MiB) is used.
 	//
 	// Examples (for RGBA images):
-	//   64 << 20  (64 MiB)  ~ 4,096 x 4,096 px
-	//   128 << 20 (128 MiB) ~ 5,792 x 5,792 px
-	//   512 << 20 (512 MiB) ~ 11,585 x 11,585 px (default)
+	//   64 * 1024 * 1024  (64 MiB)  ~ 4,096 x 4,096 px
+	//   128 * 1024 * 1024 (128 MiB) ~ 5,792 x 5,792 px
+	//   512 * 1024 * 1024 (512 MiB) ~ 11,585 x 11,585 px (default)
 	MaxPngDecompressedSize int64
 }
 

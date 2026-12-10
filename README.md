@@ -139,6 +139,21 @@ func main() {
 }
 ```
 
+#### PNG memory limit
+
+When using PNG images with transparency (alpha), gopdf limits the unpacked image size to **512 MiB** by default (about `11,585 x 11,585 px` for RGBA) to protect against PNG files that use too much memory.
+
+You can change this limit in `Config.Image.MaxPngDecompressedSize` (if `0` or less, the default `512 MiB` is used):
+
+```go
+pdf.Start(gopdf.Config{
+	PageSize: *gopdf.PageSizeA4,
+	Image: gopdf.ImageConfig{
+		MaxPngDecompressedSize: 128 * 1024 * 1024, // 128 MiB (~5,792 x 5,792 px RGBA)
+	},
+})
+```
+
 ### Links
 
 ```go

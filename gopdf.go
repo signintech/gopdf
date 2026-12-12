@@ -1640,13 +1640,14 @@ func (gp *GoPdf) ImportPagesFromSource(source interface{}, box string) error {
 		pageno := i + 1
 
 		// Get the size of the page
-		size, ok := sizes[pageno][box]
-		if !ok {
+		size := sizes[pageno][box]
+		if len(size) == 0 {
 			return errors.New("can not get page size")
 		}
 
-		// Add a new page to the document
-		gp.AddPage()
+		// Convert gofpdi's box dimensions from points to document units.
+		w, h := gp.PointsToUnits(size["w"]), gp.PointsToUnits(size["h"])
+		gp.AddPageWithOption(PageOption{PageSize: &Rect{W: w, H: h}})
 
 		// gofpdi needs to know where to start the object id at.
 		// By default, it starts at 1, but gopdf adds a few objects initially.
@@ -1672,7 +1673,7 @@ func (gp *GoPdf) ImportPagesFromSource(source interface{}, box string) error {
 		gp.ImportObjects(imported, startObjID)
 
 		// Draws the imported template on the current page
-		gp.UseImportedTemplate(tpl, 0, 0, size["w"], size["h"])
+		gp.UseImportedTemplate(tpl, 0, 0, w, h)
 	}
 
 	return nil

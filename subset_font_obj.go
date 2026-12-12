@@ -255,11 +255,21 @@ func (s *SubsetFontObj) charCodeToGlyphIndexFormat4(r rune) (uint, error) {
 	value := uint(r)
 	seg := uint(0)
 	segCount := s.ttfp.SegCount
+	if segCount == 0 ||
+		segCount > uint(len(s.ttfp.EndCount)) ||
+		segCount > uint(len(s.ttfp.StartCount)) ||
+		segCount > uint(len(s.ttfp.IdRangeOffset)) ||
+		segCount > uint(len(s.ttfp.IdDelta)) {
+		return 0, ErrGlyphNotFound
+	}
 	for seg < segCount {
 		if value <= s.ttfp.EndCount[seg] {
 			break
 		}
 		seg++
+	}
+	if seg >= segCount {
+		return 0, ErrGlyphNotFound
 	}
 	//fmt.Printf("\ncccc--->%#v\n", me.ttfp.Chars())
 	if value < s.ttfp.StartCount[seg] {
@@ -272,6 +282,9 @@ func (s *SubsetFontObj) charCodeToGlyphIndexFormat4(r rune) (uint, error) {
 	}
 	//fmt.Printf("IdRangeOffset=%d\n", me.ttfp.IdRangeOffset[seg])
 	idx := s.ttfp.IdRangeOffset[seg]/2 + (value - s.ttfp.StartCount[seg]) - (segCount - seg)
+	if idx >= uint(len(s.ttfp.GlyphIdArray)) {
+		return 0, ErrGlyphNotFound
+	}
 
 	if s.ttfp.GlyphIdArray[int(idx)] == uint(0) {
 		return 0, nil

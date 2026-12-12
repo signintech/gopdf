@@ -44,10 +44,30 @@ type cacheContentText struct {
 	isPlaceHolder                      bool
 }
 
+func (c *cacheContentText) graphicsStateIndexes() []int {
+	// Text and placeholders capture the current transparency directly.
+	// Cells already have their graphics states resolved by CellWithOption.
+	if c.contentType == ContentTypeText && c.cellOpt.Transparency != nil {
+		return []int{c.cellOpt.Transparency.extGStateIndex}
+	}
+	return c.cellOpt.extGStateIndexes
+}
+
 func (c *cacheContentText) isSame(cache cacheContentText) bool {
 	if c.rectangle != nil {
 		//if rectangle != nil we assume this is not same content
 		return false
+	}
+
+	// Merged text is drawn with a single graphics state.
+	current, next := c.graphicsStateIndexes(), cache.graphicsStateIndexes()
+	if len(current) != len(next) {
+		return false
+	}
+	for i, index := range current {
+		if index != next[i] {
+			return false
+		}
 	}
 
 	// if both colors are nil we assume them equal
@@ -233,14 +253,15 @@ func (c *cacheContentText) write(w io.Writer, protection *PDFProtection) error {
 		return err
 	}
 
-	hasTransparency := len(c.cellOpt.extGStateIndexes) > 0
+	indexes := c.graphicsStateIndexes()
+	hasTransparency := len(indexes) > 0
 	if hasTransparency {
 		if _, err := io.WriteString(w, "q\n"); err != nil {
 			return err
 		}
 	}
 
-	for _, extGStateIndex := range c.cellOpt.extGStateIndexes {
+	for _, extGStateIndex := range indexes {
 		linkToGSObj := fmt.Sprintf("/GS%d gs\n", extGStateIndex)
 		if _, err := io.WriteString(w, linkToGSObj); err != nil {
 			return err

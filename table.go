@@ -45,6 +45,13 @@ func newStyledRowCell(content string, useCellStyle bool, cellStyle CellStyle) Ro
 	}
 }
 
+// TableLayoutOptions controls how a table is drawn.
+type TableLayoutOptions struct {
+	// AlignHeadersWithColumns applies each column's AddColumn alignment to its
+	// header. By default, all headers are centered.
+	AlignHeadersWithColumns bool
+}
+
 type TableLayout interface {
 	AddColumn(header string, width float64, align string)
 	AddRow(row []string)
@@ -70,6 +77,7 @@ type tableLayout struct {
 	tableStyle  CellStyle  // Style for the entire table
 	headerStyle CellStyle  // Style for the header row
 	cellStyle   CellStyle  // Style for regular cells
+	options     TableLayoutOptions
 }
 
 var _ TableLayout = (*tableLayout)(nil)
@@ -81,14 +89,20 @@ type column struct {
 	align  string  // Alignment of content within the column
 }
 
-// Creates a new table layout with the given parameters
+// NewTableLayout creates a table with centered headers.
 func (gp *GoPdf) NewTableLayout(startX, startY, rowHeight float64, maxRows int) TableLayout {
+	return gp.NewTableLayoutWithOptions(startX, startY, rowHeight, maxRows, TableLayoutOptions{})
+}
+
+// NewTableLayoutWithOptions creates a table with the given layout options.
+func (gp *GoPdf) NewTableLayoutWithOptions(startX, startY, rowHeight float64, maxRows int, options TableLayoutOptions) TableLayout {
 	return &tableLayout{
 		pdf:       gp,
 		startX:    startX,
 		startY:    startY,
 		rowHeight: rowHeight,
 		maxRows:   maxRows,
+		options:   options,
 		padding:   2.0,
 		cellOption: CellOption{
 			BreakOption: &BreakOption{
@@ -165,13 +179,17 @@ func (t *tableLayout) DrawTable() error {
 
 	// Draw the header row
 	for _, col := range t.columns {
+		align := "center"
+		if t.options.AlignHeadersWithColumns {
+			align = col.align
+		}
 		if err := t.drawCell(
 			x,
 			y,
 			col.width,
 			t.rowHeight,
 			col.header,
-			"center",
+			align,
 			true, /*isHeader*/
 			t.headerStyle,
 		); err != nil {

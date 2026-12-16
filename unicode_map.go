@@ -78,7 +78,6 @@ func (u *UnicodeMap) write(w io.Writer, objID int) error {
 	}
 	buff.WriteString("endbfrange\n")
 	buff.WriteString(suffix)
-	buff.WriteString("\n")
 
 	io.WriteString(w, "<<\n")
 	fmt.Fprintf(w, "/Length %d\n", buff.Len())
@@ -94,7 +93,7 @@ func (u *UnicodeMap) write(w io.Writer, objID int) error {
 	} else {
 		buff.WriteTo(w)
 	}
-	io.WriteString(w, "endstream\n")
+	io.WriteString(w, "\nendstream\n")
 
 	return nil
 }

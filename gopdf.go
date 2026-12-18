@@ -1369,6 +1369,12 @@ func (gp *GoPdf) SplitTextWithOption(text string, width float64, opt *BreakOptio
 		}
 		// mid-word break required since the max width of the given rect is exceeded
 		if lineWidth+runeWidth > width && utf8Texts[i] != '\n' {
+			if len(lineText) == 0 {
+				// A single rune cannot be split. Consume it rather than
+				// retrying the same rune on another empty line.
+				lineTexts = append(lineTexts, string(utf8Texts[i]))
+				continue
+			}
 			// forceBreak will be set to true in case an indicator sensitive break was not possible which will cause
 			// strict break to not exceed the desired width
 			forceBreak := false

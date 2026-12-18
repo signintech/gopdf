@@ -654,6 +654,23 @@ func TestClearValue(t *testing.T) {
 	}
 }
 
+func TestSplitTextNarrowerThanOneRune(t *testing.T) {
+	pdf := setupDefaultA4PDF(t)
+	width, err := pdf.MeasureTextWidth("W")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opt := range []*BreakOption{nil, {Mode: BreakModeIndicatorSensitive, BreakIndicator: ' '}} {
+		lines, err := pdf.SplitTextWithOption("WW", width/2, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(lines) != 2 || lines[0] != "W" || lines[1] != "W" {
+			t.Errorf("expected one W per line, got %q", lines)
+		}
+	}
+}
+
 func TestSplitTextWithOptions(t *testing.T) {
 	err := initTesting()
 	if err != nil {

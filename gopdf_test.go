@@ -654,6 +654,26 @@ func TestClearValue(t *testing.T) {
 	}
 }
 
+func TestMultiCellFloatRight(t *testing.T) {
+	pdf := setupDefaultA4PDF(t)
+	pdf.AddPage()
+	rect := &Rect{W: 90, H: 50}
+	for _, float := range []int{0, Right} {
+		pdf.SetXY(40, 60)
+		if err := pdf.MultiCellWithOption(rect, "first line\nsecond line", CellOption{Float: float}); err != nil {
+			t.Fatal(err)
+		}
+		x, y := pdf.GetX(), pdf.GetY()
+		if float == Right {
+			if x != 130 || y != 60 {
+				t.Errorf("Float Right: got (%v, %v), want (130, 60)", x, y)
+			}
+		} else if x != 40 || y <= 60 {
+			t.Errorf("default: got (%v, %v), want to continue below at x=40", x, y)
+		}
+	}
+}
+
 func TestSplitTextNarrowerThanOneRune(t *testing.T) {
 	pdf := setupDefaultA4PDF(t)
 	width, err := pdf.MeasureTextWidth("W")

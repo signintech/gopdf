@@ -313,11 +313,11 @@ Read about [transparency in pdf](https://www.adobe.com/content/dam/acom/en/devne
 // alpha - value of transparency, can be between `0` and `1`
 // blendMode - default value is `/Normal` - read about [blendMode and kinds of its](https://www.adobe.com/content/dam/acom/en/devnet/acrobat/pdfs/PDF32000_2008.pdf) `(page 325, section 11.3.5)`
 
-transparency := Transparency{
+transparency := gopdf.Transparency{
 	Alpha: 0.5,
-	BlendModeType: "",
+	BlendModeType: gopdf.NormalBlendMode,
 }
-pdf.SetTransparency(transparency Transparency)
+pdf.SetTransparency(transparency)
 ```
 
 ### Password protection
@@ -467,7 +467,7 @@ func main() {
 
     // Page trim-box
     opt := gopdf.PageOption{
-        PageSize: *gopdf.PageSizeA4,
+        PageSize: gopdf.PageSizeA4,
         TrimBox: &gopdf.Box{Left: mm6ToPx, Top: mm6ToPx, Right: gopdf.PageSizeA4.W - mm6ToPx, Bottom: gopdf.PageSizeA4.H - mm6ToPx},
     }
     pdf.AddPageWithOption(opt)
@@ -504,16 +504,16 @@ You can use **func PlaceHolderText** to create the point where you want "total n
 
 ```go
 func main(){
-    	pdf := GoPdf{}
-	pdf.Start(Config{PageSize: *PageSizeA4})
+	pdf := gopdf.GoPdf{}
+	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
 	pdf.AddTTFFont("font1", "font1.ttf")
-	pdf.SetFont("font1", "", 14) }
+	pdf.SetFont("font1", "", 14)
 
 	for i := 0; i < 5; i++ {
 		pdf.AddPage()
         	pdf.Br(20)
         	//create PlaceHolder
-		err = pdf.PlaceHolderText("totalnumber", 30)
+		err := pdf.PlaceHolderText("totalnumber", 30)
 		if err != nil {
 			log.Print(err.Error())
 			return
@@ -522,7 +522,7 @@ func main(){
 	}
 
     	//fillin text to PlaceHolder
-	err = pdf.FillInPlaceHoldText("totalnumber",fmt.Sprintf("%d", 5), Left)
+	err := pdf.FillInPlaceHoldText("totalnumber",fmt.Sprintf("%d", 5), gopdf.Left)
 	if err != nil {
 		log.Print(err.Error())
 		return

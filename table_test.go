@@ -1,6 +1,7 @@
 package gopdf_test
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"regexp"
@@ -463,5 +464,47 @@ func TestTableHeaderAlignment(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTableBorderSurroundsAllRows(t *testing.T) {
+	const startY, rowHeight = 10.0, 25.0
+	for _, tc := range []struct{ maxRows, rows, borderRows int }{
+		{maxRows: 3, rows: 1, borderRows: 3},
+		{maxRows: 2, rows: 2, borderRows: 2},
+		{maxRows: 1, rows: 3, borderRows: 3},
+	} {
+		var pdf gopdf.GoPdf
+		pdf.Start(gopdf.Config{Unit: gopdf.UnitPT, PageSize: *gopdf.PageSizeA4})
+		pdf.AddPage()
+		pdf.SetNoCompression()
+		if err := pdf.AddTTFFont("serif", "./test/res/LiberationSerif-Regular.ttf"); err != nil {
+			t.Fatal(err)
+		}
+		if err := pdf.SetFont("serif", "", 12); err != nil {
+			t.Fatal(err)
+		}
+
+		table := pdf.NewTableLayout(10, startY, rowHeight, tc.maxRows)
+		table.AddColumn("A", 100, "left")
+		for i := 0; i < tc.rows; i++ {
+			table.AddRow([]string{"x"})
+		}
+		// With a width of 3, the line sticks out 1.5 points on both sides.
+		border := gopdf.BorderStyle{Bottom: true, Width: 3}
+		table.SetTableStyle(gopdf.CellStyle{BorderStyle: border})
+		if err := table.DrawTable(); err != nil {
+			t.Fatal(err)
+		}
+		data, err := pdf.GetBytesPdfReturnErr()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		y := gopdf.PageSizeA4.H - startY - float64(tc.borderRows+1)*rowHeight
+		want := fmt.Sprintf("8.50 %.2f m 111.50 %.2f l S", y, y)
+		if !bytes.Contains(data, []byte(want)) {
+			t.Errorf("maxRows %d, %d rows: no bottom border at y = %.2f", tc.maxRows, tc.rows, y)
+		}
 	}
 }

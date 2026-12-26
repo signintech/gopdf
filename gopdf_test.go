@@ -2,11 +2,18 @@ package gopdf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"io"
 	"log"
 	"os"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/phpdave11/gofpdi"
 )
 
 func BenchmarkPdfWithImageHolder(b *testing.B) {
@@ -984,6 +991,218 @@ func TestImportPagesFromSourceMissingBox(t *testing.T) {
 	if err := dst.ImportPagesFromSource(b, "/TrimBox"); err == nil {
 		t.Fatal("expected an error for an absent TrimBox")
 	}
+}
+
+// importTestPDF returns a PDF with one page for each width. The page draws a
+// vertical line at x = width, so its content identifies it as well as its size.
+func importTestPDF(t *testing.T, widths ...float64) []byte {
+	t.Helper()
+	var src GoPdf
+	src.Start(Config{PageSize: *PageSizeA4})
+	for _, w := range widths {
+		src.AddPageWithOption(PageOption{PageSize: &Rect{W: w, H: 100}})
+		src.Line(w, 0, w, 50)
+	}
+	b, err := src.GetBytesPdfReturnErr()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// drawStreamPage imports and draws a page, and returns the name of its template.
+func drawStreamPage(pdf *GoPdf, rs *io.ReadSeeker, page int) string {
+	pdf.UseImportedTemplate(pdf.ImportPageStream(rs, page, "/MediaBox"), 0, 0, 100, 100)
+	return drawnTemplate(pdf)
+}
+
+// drawnTemplate returns the name of the template that was drawn last.
+func drawnTemplate(pdf *GoPdf) string {
+	return pdf.getContent().listCache.last().(*cacheContentImportedTemplate).tplName
+}
+
+// templateLineX returns the x of the line in a page imported from importTestPDF.
+func templateLineX(t *testing.T, pdf *GoPdf, name string) float64 {
+	t.Helper()
+	id, ok := pdf.pdfObjs[pdf.indexOfProcSet].(*ProcSetObj).ImportedTemplateIds[name]
+	if !ok {
+		t.Fatalf("template %s was not imported", name)
+	}
+	data := pdf.pdfObjs[id-1].(*ImportedObj).Data
+	zr, err := zlib.NewReader(strings.NewReader(data[strings.Index(data, "stream\n")+len("stream\n"):]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`([0-9.]+) [0-9.]+ m `).FindSubmatch(content)
+	if m == nil {
+		t.Fatalf("no line in template %s: %q", name, content)
+	}
+	x, err := strconv.ParseFloat(string(m[1]), 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+func TestImportPageStreamReusedVariable(t *testing.T) {
+	var pdf GoPdf
+	pdf.Start(Config{PageSize: *PageSizeA4})
+	pdf.AddPage()
+
+	var rs io.ReadSeeker
+	for _, want := range []float64{100, 200, 300} {
+		rs = bytes.NewReader(importTestPDF(t, want))
+		if got := pdf.GetStreamPageSizes(&rs)[1]["/MediaBox"]["w"]; got != want {
+			t.Errorf("page width = %v, want %v", got, want)
+		}
+		if got := templateLineX(t, &pdf, drawStreamPage(&pdf, &rs, 1)); got != want {
+			t.Errorf("imported the page with its line at %v, want %v", got, want)
+		}
+	}
+}
+
+func TestImportPagesFromSourceReusedVariable(t *testing.T) {
+	var pdf GoPdf
+	pdf.Start(Config{PageSize: *PageSizeA4})
+
+	var rs io.ReadSeeker
+	for _, want := range []float64{100, 200, 300} {
+		rs = bytes.NewReader(importTestPDF(t, want))
+		if err := pdf.ImportPagesFromSource(&rs, "/MediaBox"); err != nil {
+			t.Fatal(err)
+		}
+		if got := templateLineX(t, &pdf, drawnTemplate(&pdf)); got != want {
+			t.Errorf("imported the page with its line at %v, want %v", got, want)
+		}
+	}
+}
+
+func TestImportPageStreamAlternatingReaders(t *testing.T) {
+	a := io.ReadSeeker(bytes.NewReader(importTestPDF(t, 101, 102, 103)))
+	b := io.ReadSeeker(bytes.NewReader(importTestPDF(t, 201, 202, 203)))
+
+	t.Run("one variable", func(t *testing.T) {
+		var pdf GoPdf
+		pdf.Start(Config{PageSize: *PageSizeA4})
+		pdf.AddPage()
+		var rs io.ReadSeeker
+		var tpls []string
+		for page := 1; page <= 3; page++ {
+			for _, rs = range []io.ReadSeeker{a, b} {
+				tpls = append(tpls, drawStreamPage(&pdf, &rs, page))
+			}
+		}
+		for i, want := range []float64{101, 201, 102, 202, 103, 203} {
+			if got := templateLineX(t, &pdf, tpls[i]); got != want {
+				t.Errorf("import %d has its line at %v, want %v", i, got, want)
+			}
+		}
+	})
+
+	t.Run("two variables", func(t *testing.T) {
+		var pdf GoPdf
+		pdf.Start(Config{PageSize: *PageSizeA4})
+		pdf.AddPage()
+		parsed := map[*io.ReadSeeker]*gofpdi.PdfReader{}
+		for page := 1; page <= 3; page++ {
+			for i, rs := range []*io.ReadSeeker{&a, &b} {
+				want := float64(100*(i+1) + page)
+				if got := pdf.GetStreamPageSizes(rs)[page]["/MediaBox"]["w"]; got != want {
+					t.Errorf("page width = %v, want %v", got, want)
+				}
+				if page == 1 {
+					parsed[rs] = pdf.fpdi.GetReader()
+				} else if pdf.fpdi.GetReader() != parsed[rs] {
+					t.Errorf("stream %d was parsed again for page %d", i, page)
+				}
+			}
+		}
+	})
+}
+
+func TestImportStreamAfterReaderReset(t *testing.T) {
+	var pdf GoPdf
+	pdf.Start(Config{PageSize: *PageSizeA4})
+	pdf.AddPage()
+
+	r := bytes.NewReader(nil)
+	for _, want := range []float64{100, 200, 300} {
+		r.Reset(importTestPDF(t, want))
+		if err := pdf.ImportPagesFromSource(r, "/MediaBox"); err != nil {
+			t.Fatal(err)
+		}
+		if got := templateLineX(t, &pdf, drawnTemplate(&pdf)); got != want {
+			t.Errorf("ImportPagesFromSource imported the page with its line at %v, want %v", got, want)
+		}
+		rs := io.ReadSeeker(r)
+		if got := templateLineX(t, &pdf, drawStreamPage(&pdf, &rs, 1)); got != want {
+			t.Errorf("ImportPageStream imported the page with its line at %v, want %v", got, want)
+		}
+	}
+}
+
+// uncomparableReader is a reader whose type can't be compared.
+type uncomparableReader struct {
+	*bytes.Reader
+	_ []byte
+}
+
+func TestImportPageStreamUncomparableReader(t *testing.T) {
+	var pdf GoPdf
+	pdf.Start(Config{PageSize: *PageSizeA4})
+	pdf.AddPage()
+
+	var rs io.ReadSeeker
+	for _, want := range []float64{100, 200, 300} {
+		rs = uncomparableReader{Reader: bytes.NewReader(importTestPDF(t, want))}
+		if got := templateLineX(t, &pdf, drawStreamPage(&pdf, &rs, 1)); got != want {
+			t.Errorf("imported the page with its line at %v, want %v", got, want)
+		}
+	}
+}
+
+func TestImportStreamsWithGC(t *testing.T) {
+	srcs := make([][]byte, 50)
+	for i := range srcs {
+		srcs[i] = importTestPDF(t, float64(100+i))
+	}
+
+	t.Run("one document", func(t *testing.T) {
+		var pdf GoPdf
+		pdf.Start(Config{PageSize: *PageSizeA4})
+		for i, b := range srcs {
+			var src interface{} = b
+			if i%2 == 1 {
+				src = bytes.NewReader(b)
+			}
+			if err := pdf.ImportPagesFromSource(src, "/MediaBox"); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := templateLineX(t, &pdf, drawnTemplate(&pdf)), float64(100+i); got != want {
+				t.Fatalf("source %d: imported the page with its line at %v, want %v", i, got, want)
+			}
+			runtime.GC()
+		}
+	})
+
+	// The importer outlives the documents here.
+	t.Run("shared importer", func(t *testing.T) {
+		importer := gofpdi.NewImporter()
+		for i, src := range srcs {
+			var pdf GoPdf
+			pdf.StartWithImporter(Config{PageSize: *PageSizeA4}, importer)
+			pdf.AddPage()
+			rs := io.ReadSeeker(bytes.NewReader(src))
+			if got, want := templateLineX(t, &pdf, drawStreamPage(&pdf, &rs, 1)), float64(100+i); got != want {
+				t.Fatalf("source %d: imported the page with its line at %v, want %v", i, got, want)
+			}
+			runtime.GC()
+		}
+	})
 }
 
 func TestImportPagesFromFile(t *testing.T) {

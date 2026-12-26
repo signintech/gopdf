@@ -1285,7 +1285,7 @@ func (gp *GoPdf) MultiCellWithOption(rectangle *Rect, text string, opt CellOptio
 		opt.extGStateIndexes = append(opt.extGStateIndexes, transparency.extGStateIndex)
 	}
 
-	x := gp.GetX()
+	x, y := gp.GetX(), gp.GetY()
 
 	// get lineHeight
 	itext, err := gp.curr.FontISubset.AddChars(text)
@@ -1321,6 +1321,9 @@ func (gp *GoPdf) MultiCellWithOption(rectangle *Rect, text string, opt CellOptio
 		gp.SetX(x)
 	}
 
+	if opt.Float == Right {
+		gp.SetXY(x+rectangle.W, y)
+	}
 	return nil
 }
 

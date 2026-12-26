@@ -258,7 +258,11 @@ func (t *tableLayout) drawTableAndHeaderBorder() error {
 	x1 := t.startX
 	y1 := t.startY
 	x2 := t.startX
-	y2 := t.startY + float64(t.maxRows+1)*t.rowHeight
+	rows := t.maxRows
+	if len(t.rows) > rows {
+		rows = len(t.rows)
+	}
+	y2 := t.startY + float64(rows+1)*t.rowHeight
 
 	for _, col := range t.columns {
 		x2 += col.width

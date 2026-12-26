@@ -1504,9 +1504,11 @@ func performIndicatorSensitiveLineBreak(lineTexts *[]string, lineText *[]rune, i
 }
 
 func performStrictLineBreak(lineTexts *[]string, lineText *[]rune, i *int, separatorIdx int, opt *BreakOption) {
-	if opt.HasSeparator() && separatorIdx > -1 {
+	trimIdx := *i - separatorIdx
+	// the separator index is only usable if it leaves at least one rune on the current line, otherwise it is unset or
+	// belongs to an earlier line and breaking there would never advance
+	if opt.HasSeparator() && trimIdx < len(*lineText) {
 		// trim the line to the last possible index with an appended separator
-		trimIdx := *i - separatorIdx
 		*lineText = (*lineText)[0 : len(*lineText)-trimIdx]
 		// append separator to the line
 		*lineText = append(*lineText, []rune(opt.Separator)...)

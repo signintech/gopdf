@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"reflect"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -695,6 +696,36 @@ func TestSplitTextNarrowerThanOneRune(t *testing.T) {
 		if len(lines) != 2 || lines[0] != "W" || lines[1] != "W" {
 			t.Errorf("expected one W per line, got %q", lines)
 		}
+	}
+}
+
+func TestSplitTextSeparatorDoesNotFit(t *testing.T) {
+	pdf := setupDefaultA4PDF(t)
+	tests := []struct {
+		name  string
+		in    string
+		width string // the line is just wide enough for this text
+		want  []string
+	}{
+		{"on any line", "ab", "a", []string{"a", "b"}},
+		{"after more than the first rune", "abc", "a-", []string{"a", "b", "c"}},
+		{"on a later line", "iiiWW", "W", []string{"i-", "i-", "i", "W", "W"}},
+		{"after a new line", "iii\nWW", "W", []string{"iii", "W", "W"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			width, err := pdf.MeasureTextWidth(tt.width)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := pdf.SplitTextWithOption(tt.in, width+0.1, &BreakOption{Mode: BreakModeStrict, Separator: "-"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

@@ -80,8 +80,22 @@ func (s TransparencyXObjectGroup) write(w io.Writer, objId int) error {
 		return err
 	}
 
-	if _, err := w.Write(streamBuff.Bytes()); err != nil {
-		return err
+	if s.protection() != nil {
+		tmp, err := rc4Cip(s.protection().objectkey(objId), streamBuff.Bytes())
+		if err != nil {
+			return err
+		}
+
+		if _, err := w.Write(tmp); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(w, "\n"); err != nil {
+			return err
+		}
+	} else {
+		if _, err := w.Write(streamBuff.Bytes()); err != nil {
+			return err
+		}
 	}
 
 	if _, err := io.WriteString(w, "endstream\n"); err != nil {

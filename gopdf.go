@@ -103,6 +103,9 @@ type GoPdf struct {
 	// gofpdi free pdf document importer
 	fpdi *gofpdi.Importer
 
+	// streams imported with fpdi, by the pointer they were passed with
+	streamSources map[*io.ReadSeeker]*streamSource
+
 	//placeholder text
 	placeHolderTexts map[string]([]placeHolderTextInfo)
 }
@@ -1566,8 +1569,8 @@ func (gp *GoPdf) ImportPage(sourceFile string, pageno int, box string) int {
 // Return template id after importing.
 // gofpdi code
 func (gp *GoPdf) ImportPageStream(sourceStream *io.ReadSeeker, pageno int, box string) int {
-	// Set source file for fpdi
-	gp.fpdi.SetSourceStream(sourceStream)
+	// Set source stream for fpdi
+	gp.setSourceStream(sourceStream)
 
 	// gofpdi needs to know where to start the object id at.
 	// By default, it starts at 1, but gopdf adds a few objects initially.
@@ -1599,7 +1602,7 @@ func (gp *GoPdf) ImportPageStream(sourceStream *io.ReadSeeker, pageno int, box s
 // GetStreamPageSizes gets the sizes of the pages using a stream
 // Returns a map of available pages and its box sizes starting with the first page at index 1 containing a map of boxes containing a map of size values
 func (gp *GoPdf) GetStreamPageSizes(sourceStream *io.ReadSeeker) map[int]map[string]map[string]float64 {
-	gp.fpdi.SetSourceStream(sourceStream)
+	gp.setSourceStream(sourceStream)
 	return gp.fpdi.GetPageSizes()
 }
 
@@ -1627,14 +1630,13 @@ func (gp *GoPdf) ImportPagesFromSource(source interface{}, box string) error {
 		gp.fpdi.SetSourceFile(v)
 	case []byte:
 		// Set source stream for fpdi
-		rs := io.ReadSeeker(bytes.NewReader(v))
-		gp.fpdi.SetSourceStream(&rs)
+		gp.fpdi.SetSourceStream(newStreamSource(bytes.NewReader(v)).ptr)
 	case io.ReadSeeker:
 		// Set source stream for fpdi
-		gp.fpdi.SetSourceStream(&v)
+		gp.fpdi.SetSourceStream(newStreamSource(v).ptr)
 	case *io.ReadSeeker:
 		// Set source stream for fpdi
-		gp.fpdi.SetSourceStream(v)
+		gp.setSourceStream(v)
 	default:
 		return errors.New("source type not supported")
 	}
@@ -2194,6 +2196,7 @@ func (gp *GoPdf) init(importer ...*gofpdi.Importer) {
 
 	// init gofpdi free pdf document importer
 	gp.fpdi = importerOrDefault(importer...)
+	gp.streamSources = make(map[*io.ReadSeeker]*streamSource)
 
 }
 

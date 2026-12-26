@@ -14,6 +14,9 @@ var ErrCharNotFound = errors.New("char not found")
 // ErrGlyphNotFound font file not contain glyph
 var ErrGlyphNotFound = errors.New("glyph not found")
 
+// ErrFontNotSet no font is selected, call AddTTFFont and SetFont before writing or measuring text
+var ErrFontNotSet = errors.New("font not set, call AddTTFFont and SetFont first")
+
 // SubsetFontObj pdf subsetFont object
 type SubsetFontObj struct {
 	ttfp                  core.TTFParser
@@ -134,7 +137,12 @@ func (s *SubsetFontObj) SetTTFData(data []byte) error {
 }
 
 // AddChars add char to map CharacterToGlyphIndex
+// It returns ErrFontNotSet if s is nil, which is the case when text is
+// written or measured before a font is selected with SetFont.
 func (s *SubsetFontObj) AddChars(txt string) (string, error) {
+	if s == nil {
+		return "", ErrFontNotSet
+	}
 	s.addCharsBuff = s.addCharsBuff[:0]
 	for _, runeValue := range txt {
 		if s.CharacterToGlyphIndex.KeyExists(runeValue) {

@@ -1212,6 +1212,58 @@ func (gp *GoPdf) MultiCell(rectangle *Rect, text string) error {
 	return nil
 }
 
+// MultiCellWithShaper wraps text in logical order first using SplitTextWithWordWrap,
+// applies shaper (if non-nil) to each wrapped line independently, and renders lines
+// top-to-bottom right-aligned inside rectangle.
+func (gp *GoPdf) MultiCellWithShaper(rectangle *Rect, text string, shaper func(string) string) error {
+	if text == "" {
+		return nil
+	}
+	x := gp.GetX()
+	var totalLineHeight float64
+
+	lines, err := gp.SplitTextWithWordWrap(text, rectangle.W)
+	if err != nil {
+		return err
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+
+	opt := CellOption{Align: Right | Top}
+	for _, line := range lines {
+		rendered := line
+		if shaper != nil {
+			rendered = shaper(line)
+		}
+		itext, err := gp.curr.FontISubset.AddChars(rendered)
+		if err != nil {
+			return err
+		}
+		_, lineHeight, _, err := createContent(gp.curr.FontISubset, itext, gp.curr.FontSize, gp.curr.FontStyle, gp.curr.CharSpacing, nil)
+		if err != nil {
+			return err
+		}
+		gp.PointsToUnitsVar(&lineHeight)
+		if rectangle.H > 0 && totalLineHeight+lineHeight > rectangle.H {
+			break
+		}
+		if err := gp.CellWithOption(&Rect{W: rectangle.W, H: lineHeight}, rendered, opt); err != nil {
+			return err
+		}
+		gp.Br(lineHeight)
+		gp.SetX(x)
+		totalLineHeight += lineHeight
+	}
+	return nil
+}
+
+// MultiCellRTL wraps logical RTL text into lines first, then shapes and reorders
+// each wrapped line with ToArabic so line order stays top-to-bottom.
+func (gp *GoPdf) MultiCellRTL(rectangle *Rect, text string) error {
+	return gp.MultiCellWithShaper(rectangle, text, ToArabic)
+}
+
 // IsFitMultiCell : check whether the rectangle's area is big enough for the text
 func (gp *GoPdf) IsFitMultiCell(rectangle *Rect, text string) (bool, float64, error) {
 	var line []rune

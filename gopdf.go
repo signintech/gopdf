@@ -1203,7 +1203,8 @@ func (gp *GoPdf) MultiCell(rectangle *Rect, text string) error {
 
 		line = append(line, v)
 
-		if i == length-1 {
+		// The last rune may have just wrapped onto another line.
+		if i == length-1 && totalLineHeight+lineHeight <= rectangle.H {
 			gp.Cell(&Rect{W: rectangle.W, H: lineHeight}, string(line))
 			gp.Br(lineHeight)
 			gp.SetX(x)

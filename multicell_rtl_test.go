@@ -64,3 +64,21 @@ func TestMultiCellWithShaperEmptyAndSingleLine(t *testing.T) {
 		t.Errorf("expected shaper called once for single line, got %d", calls)
 	}
 }
+
+func TestMultiCellWithShaperNilAndZeroWidthGuards(t *testing.T) {
+	pdf := newTestGoPdf(t)
+	if err := pdf.MultiCellWithShaper(nil, "hello", ToArabic); err == nil {
+		t.Fatal("expected error for nil rectangle, got nil")
+	}
+
+	noFont := &GoPdf{}
+	noFont.Start(Config{PageSize: *PageSizeA4})
+	noFont.AddPage()
+	if err := noFont.MultiCellWithShaper(&Rect{W: 120, H: 80}, "hello", ToArabic); err == nil {
+		t.Fatal("expected error when font is not set, got nil")
+	}
+
+	if err := pdf.MultiCellWithShaper(&Rect{W: 0, H: 80}, "ab", nil); err != nil {
+		t.Fatalf("unexpected error for zero width rectangle: %v", err)
+	}
+}

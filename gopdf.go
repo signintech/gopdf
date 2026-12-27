@@ -1219,6 +1219,12 @@ func (gp *GoPdf) MultiCellWithShaper(rectangle *Rect, text string, shaper func(s
 	if text == "" {
 		return nil
 	}
+	if rectangle == nil {
+		return errors.New("rectangle is nil")
+	}
+	if gp.curr.FontISubset == nil {
+		return errors.New("font not set; call AddTTFFont and SetFont first")
+	}
 	x := gp.GetX()
 	var totalLineHeight float64
 

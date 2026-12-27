@@ -954,39 +954,41 @@ func convertNumericToFloat64(size interface{}) (fontSize float64, err error) {
 	}
 }
 
-// SetFontWithStyle : set font style support Regular, Underline, Superscript, Subscript
-// for Bold|Italic should be loaded appropriate fonts with same styles defined
-// size MUST be uint*, int* or float64*
+// IsFontAdded reports whether the face requested by SetFont is registered.
+// It does not change the current font.
+func (gp *GoPdf) IsFontAdded(family, style string) bool {
+	return gp.IsFontAddedWithStyle(family, getConvertedStyle(style))
+}
+
+// IsFontAddedWithStyle reports whether the face requested by SetFontWithStyle
+// is registered. Underline, Superscript and Subscript do not select a different face.
+func (gp *GoPdf) IsFontAddedWithStyle(family string, style int) bool {
+	return gp.findFont(family, style) != nil
+}
+
+func (gp *GoPdf) findFont(family string, style int) *RelateFont {
+	if gp.indexOfProcSet == -1 || len(gp.pdfObjs) == 0 {
+		return nil
+	}
+	procset := gp.pdfObjs[gp.indexOfProcSet].(*ProcSetObj)
+	return procset.Relates.findFamilyAndStyle(family, style&^decorationStyles)
+}
+
+// SetFontWithStyle selects the registered face for family and style at a numeric size.
+// Bold and Italic require matching faces. Decorations are applied at draw time.
 func (gp *GoPdf) SetFontWithStyle(family string, style int, size interface{}) error {
 	fontSize, err := convertNumericToFloat64(size)
 	if err != nil {
 		return err
 	}
-	found := false
-	i := 0
-	max := len(gp.pdfObjs)
-	for i < max {
-		if gp.pdfObjs[i].getType() == subsetFont {
-			obj := gp.pdfObjs[i]
-			sub, ok := obj.(*SubsetFontObj)
-			if ok {
-				if sub.GetFamily() == family && sub.GetTtfFontOption().Style == style&^decorationStyles {
-					gp.curr.FontSize = fontSize
-					gp.curr.FontStyle = style
-					gp.curr.FontFontCount = sub.CountOfFont
-					gp.curr.FontISubset = sub
-					found = true
-					break
-				}
-			}
-		}
-		i++
-	}
-
-	if !found {
+	font := gp.findFont(family, style)
+	if font == nil {
 		return ErrMissingFontFamily
 	}
-
+	gp.curr.FontSize = fontSize
+	gp.curr.FontStyle = style
+	gp.curr.FontFontCount = font.CountOfFont
+	gp.curr.FontISubset = gp.pdfObjs[font.IndexOfObj].(*SubsetFontObj)
 	return nil
 }
 

@@ -57,6 +57,14 @@ func main() {
 
 ```
 
+### Check whether a font is registered
+
+Use `pdf.IsFontAdded("serif", "B")` or `pdf.IsFontAddedWithStyle("serif", gopdf.Bold)`
+to check for a bold face without changing the current font. Bold and italic
+faces must be registered separately. Underline, superscript and subscript are
+decorations, so adding a font with any of them still registers the underlying
+face. Only the decorations requested when selecting the font are applied.
+
 ### Justified text
 
 Use `Justify` in `CellOption.Align` to stretch text to the full cell width.

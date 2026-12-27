@@ -361,6 +361,9 @@ func TestReuseFontData(t *testing.T) {
 }
 
 func writeFile(name string, data []byte, perm os.FileMode) error {
+	if err := initTesting(); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 	if err != nil {
 		return err

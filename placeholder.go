@@ -9,6 +9,7 @@ type placeHolderTextInfo struct {
 	indexOfContent   int
 	indexInContent   int
 	fontISubset      *SubsetFontObj
+	x                float64
 	placeHolderWidth float64
 	fontSize         float64
 	charSpacing      float64

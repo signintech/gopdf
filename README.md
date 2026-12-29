@@ -26,6 +26,8 @@ go get -u github.com/signintech/gopdf
 
 ### Print text
 
+Run the examples that use files under `test/res` from the repository root.
+
 ```go
 
 package main
@@ -39,18 +41,18 @@ func main() {
 	pdf := gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{ PageSize: *gopdf.PageSizeA4 })
 	pdf.AddPage()
-	err := pdf.AddTTFFont("wts11", "../ttf/wts11.ttf")
+	err := pdf.AddTTFFont("serif", "test/res/LiberationSerif-Regular.ttf")
 	if err != nil {
 		log.Print(err.Error())
 		return
 	}
 
-	err = pdf.SetFont("wts11", "", 14)
+	err = pdf.SetFont("serif", "", 14)
 	if err != nil {
 		log.Print(err.Error())
 		return
 	}
-	pdf.Cell(nil, "您好")
+	pdf.Cell(nil, "Hello")
 	pdf.WritePdf("hello.pdf")
 
 }
@@ -95,7 +97,7 @@ pdf.Cell(nil, ", said Einstein")
 
 ```go
 pdf.SetTextColor(156, 197, 140)
-pdf.Cell(nil, "您好")
+pdf.Cell(nil, "Hello")
 ```
 
 ### Set text color using CMYK color model
@@ -120,14 +122,17 @@ func main() {
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4 })
 	pdf.AddPage()
 	var err error
-	err = pdf.AddTTFFont("loma", "../ttf/Loma.ttf")
+	err = pdf.AddTTFFont("serif", "test/res/LiberationSerif-Regular.ttf")
 	if err != nil {
 		log.Print(err.Error())
 		return
 	}
 
-	pdf.Image("../imgs/gopher.jpg", 200, 50, nil) //print image
-	err = pdf.SetFont("loma", "", 14)
+	if err := pdf.Image("test/res/gopher01.jpg", 200, 50, nil); err != nil {
+		log.Print(err.Error())
+		return
+	}
+	err = pdf.SetFont("serif", "", 14)
 	if err != nil {
 		log.Print(err.Error())
 		return
@@ -169,13 +174,13 @@ func main()  {
 	pdf := gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{ PageSize: *gopdf.PageSizeA4 })
 	pdf.AddPage()
-	err := pdf.AddTTFFont("times", "./test/res/times.ttf")
+	err := pdf.AddTTFFont("serif", "test/res/LiberationSerif-Regular.ttf")
 	if err != nil {
 		log.Print(err.Error())
 		return
 	}
 
-	err = pdf.SetFont("times", "", 14)
+	err = pdf.SetFont("serif", "", 14)
 	if err != nil {
 		log.Print(err.Error())
 		return
@@ -214,7 +219,7 @@ func main() {
     pdf := gopdf.GoPdf{}
     pdf.Start(gopdf.Config{ PageSize: *gopdf.PageSizeA4 })
 
-    err := pdf.AddTTFFont("font1", "./test/res/font1.ttf")
+    err := pdf.AddTTFFont("font1", "test/res/LiberationSerif-Regular.ttf")
     if err != nil {
         log.Print(err.Error())
         return
@@ -472,12 +477,12 @@ func main() {
     }
     pdf.AddPageWithOption(opt)
 
-    if err := pdf.AddTTFFont("wts11", "../ttf/wts11.ttf"); err != nil {
+    if err := pdf.AddTTFFont("serif", "test/res/LiberationSerif-Regular.ttf"); err != nil {
         log.Print(err.Error())
         return
     }
 
-    if err := pdf.SetFont("wts11", "", 14); err != nil {
+    if err := pdf.SetFont("serif", "", 14); err != nil {
         log.Print(err.Error())
         return
     }
@@ -503,10 +508,19 @@ Use case: For example, when you want to print the "total number of pages" on eve
 You can use **func PlaceHolderText** to create the point where you want "total number of pages" to be printed. And then when you have created all the pages so you know the "total number of pages", you call **FillInPlaceHoldText(...)**. This function will take the text (in this case, text is "total number of pages") replace at the point that been created since **func PlaceHolderText**.
 
 ```go
-func main(){
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/signintech/gopdf"
+)
+
+func main() {
 	pdf := gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
-	pdf.AddTTFFont("font1", "font1.ttf")
+	pdf.AddTTFFont("font1", "test/res/LiberationSerif-Regular.ttf")
 	pdf.SetFont("font1", "", 14)
 
 	for i := 0; i < 5; i++ {
@@ -537,11 +551,7 @@ func main(){
 ```go
 package main
 
-import (
-    "fmt"
-
-    "github.com/signintech/gopdf"
-)
+import "github.com/signintech/gopdf"
 
 func main() {
 
@@ -552,10 +562,10 @@ func main() {
 	// Add a new page to the document
 	pdf.AddPage()
 
-	 pdf.AddTTFFont("font1", "./font1.ttf")
+	pdf.AddTTFFont("font1", "test/res/LiberationSerif-Regular.ttf")
 	pdf.SetFont("font1", "", 11)
 
-	pdf.AddTTFFont("font2", "./font2.ttf")
+	pdf.AddTTFFont("font2", "test/res/DejaVuSans-Subset.ttf")
 	pdf.SetFont("font2", "", 11)
 
 	// Set the starting Y position for the table

@@ -71,7 +71,7 @@ type tableLayout struct {
 	columns   []column    // Slice of column definitions
 	rows      [][]RowCell // Slice of rows, each containing cell contents
 	//styledRows   [][]RowCell // Slice of rows, each containing cell contents and styles.
-	maxRows     int        // Maximum number of rows in the table
+	fixedRows   int        // Maximum number of rows in the table
 	padding     float64    // Padding inside each cell
 	cellOption  CellOption // Options for cell content rendering
 	tableStyle  CellStyle  // Style for the entire table
@@ -90,18 +90,22 @@ type column struct {
 }
 
 // NewTableLayout creates a table with centered headers.
-func (gp *GoPdf) NewTableLayout(startX, startY, rowHeight float64, maxRows int) TableLayout {
-	return gp.NewTableLayoutWithOptions(startX, startY, rowHeight, maxRows, TableLayoutOptions{})
+func (gp *GoPdf) NewTableLayout(startX, startY, rowHeight float64, fixedRows int) TableLayout {
+	return gp.NewTableLayoutWithOptions(startX, startY, rowHeight, fixedRows, TableLayoutOptions{})
 }
 
 // NewTableLayoutWithOptions creates a table with the given layout options.
-func (gp *GoPdf) NewTableLayoutWithOptions(startX, startY, rowHeight float64, maxRows int, options TableLayoutOptions) TableLayout {
+//   - startX, startY: top-left position of the table
+//   - rowHeight: height of each row
+//   - fixedRows: minimum number of data rows (empty rows are added if fewer; grows if more)
+//   - options: extra layout settings such as header alignment
+func (gp *GoPdf) NewTableLayoutWithOptions(startX, startY, rowHeight float64, fixedRows int, options TableLayoutOptions) TableLayout {
 	return &tableLayout{
 		pdf:       gp,
 		startX:    startX,
 		startY:    startY,
 		rowHeight: rowHeight,
-		maxRows:   maxRows,
+		fixedRows: fixedRows,
 		options:   options,
 		padding:   2.0,
 		cellOption: CellOption{
@@ -225,7 +229,7 @@ func (t *tableLayout) DrawTable() error {
 	}
 
 	// Fill any remaining rows with empty cells
-	for i := len(t.rows); i < t.maxRows; i++ {
+	for i := len(t.rows); i < t.fixedRows; i++ {
 		x = t.startX
 		for _, col := range t.columns {
 			if err := t.drawCell(
@@ -258,7 +262,7 @@ func (t *tableLayout) drawTableAndHeaderBorder() error {
 	x1 := t.startX
 	y1 := t.startY
 	x2 := t.startX
-	rows := t.maxRows
+	rows := t.fixedRows
 	if len(t.rows) > rows {
 		rows = len(t.rows)
 	}
@@ -324,6 +328,8 @@ func (t *tableLayout) drawCell(
 	t.pdf.SetTextColor(style.TextColor.R, style.TextColor.G, style.TextColor.B)
 	if style.Font != "" {
 		t.pdf.SetFont(style.Font, "", style.FontSize)
+	} else {
+		t.pdf.Res
 	}
 
 	// Draw the cell content

@@ -328,8 +328,6 @@ func (t *tableLayout) drawCell(
 	t.pdf.SetTextColor(style.TextColor.R, style.TextColor.G, style.TextColor.B)
 	if style.Font != "" {
 		t.pdf.SetFont(style.Font, "", style.FontSize)
-	} else {
-		t.pdf.Res
 	}
 
 	// Draw the cell content

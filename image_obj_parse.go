@@ -58,14 +58,17 @@ func writeImgProps(w io.Writer, imginfo imgInfo, splittedMask bool) error {
 	}
 
 	if imginfo.trns != nil && len(imginfo.trns) > 0 {
-		j := 0
 		content := "\t/Mask ["
-		max := len(imginfo.trns)
-
-		for j < max {
-			content += fmt.Sprintf("\t\t%d ", imginfo.trns[j])
-			content += fmt.Sprintf("\t\t%d ", imginfo.trns[j])
-			j++
+		for samples := imginfo.trns; len(samples) > 0; {
+			var sample uint16
+			if imginfo.bitsPerComponent == "16" {
+				sample = binary.BigEndian.Uint16(samples)
+				samples = samples[2:]
+			} else {
+				sample = uint16(samples[0])
+				samples = samples[1:]
+			}
+			content += fmt.Sprintf("\t\t%d \t\t%d ", sample, sample)
 		}
 
 		content += "\t]\n"
@@ -254,13 +257,15 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompr
 		return err
 	}
 
-	if bpc[0] > 8 {
-		return errors.New("16-bit depth not supported")
-	}
-
 	ct, err := readBytes(f, 1)
 	if err != nil {
 		return err
+	}
+
+	// PDF 1.7 can use the original 16-bit grayscale and RGB scanlines.
+	// The alpha splitter below only handles 8-bit components.
+	if bpc[0] > 8 && !(bpc[0] == 16 && (ct[0] == 0 || ct[0] == 2)) {
+		return fmt.Errorf("unsupported PNG bit depth %d for color type %d", bpc[0], ct[0])
 	}
 
 	var colspace string
@@ -342,13 +347,21 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompr
 				if len(t) < 2 {
 					return fmt.Errorf("invalid tRNS chunk length %d for grayscale image", len(t))
 				}
-				trns = []byte{t[1]}
+				if bpc[0] == 16 {
+					trns = t[:2]
+				} else {
+					trns = []byte{t[1]}
+				}
 			} else if ct[0] == 2 {
 				// A truecolor tRNS chunk must carry the three 2-byte samples.
 				if len(t) < 6 {
 					return fmt.Errorf("invalid tRNS chunk length %d for truecolor image", len(t))
 				}
-				trns = []byte{t[1], t[3], t[5]}
+				if bpc[0] == 16 {
+					trns = t[:6]
+				} else {
+					trns = []byte{t[1], t[3], t[5]}
+				}
 			} else {
 				pos := strings.Index(string(t), "\x00")
 				if pos >= 0 {

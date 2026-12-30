@@ -30,6 +30,9 @@ func TestTextWithoutFontReturnsError(t *testing.T) {
 		{"MultiCellWithOption", func(pdf *GoPdf) error {
 			return pdf.MultiCellWithOption(rect, "hi", CellOption{})
 		}},
+		{"MultiCellWithShaper", func(pdf *GoPdf) error {
+			return pdf.MultiCellWithShaper(rect, "hi", CellOption{}, nil)
+		}},
 		{"IsFitMultiCell", func(pdf *GoPdf) error {
 			_, _, err := pdf.IsFitMultiCell(rect, "hi")
 			return err

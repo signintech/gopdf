@@ -1236,7 +1236,7 @@ func (gp *GoPdf) MultiCellWithShaper(rectangle *Rect, text string, opt CellOptio
 		return errors.New("rectangle is nil")
 	}
 	if gp.curr.FontISubset == nil {
-		return errors.New("font not set; call AddTTFFont and SetFont first")
+		return ErrFontNotSet
 	}
 
 	breakOpt := opt.BreakOption

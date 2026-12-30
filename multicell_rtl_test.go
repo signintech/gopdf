@@ -3,6 +3,7 @@ package gopdf
 import (
 	"bytes"
 	"compress/zlib"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -179,8 +180,8 @@ func TestMultiCellWithShaperGuardsAndBoundaries(t *testing.T) {
 	noFont := &GoPdf{}
 	noFont.Start(Config{PageSize: *PageSizeA4})
 	noFont.AddPage()
-	if err := noFont.MultiCellWithShaper(&Rect{W: 120, H: 80}, "hello", CellOption{}, nil); err == nil {
-		t.Fatal("expected error when font is not set, got nil")
+	if err := noFont.MultiCellWithShaper(&Rect{W: 120, H: 80}, "hello", CellOption{}, nil); !errors.Is(err, ErrFontNotSet) {
+		t.Fatalf("expected ErrFontNotSet when font is not set, got %v", err)
 	}
 
 	if err := pdf.MultiCellWithShaper(&Rect{W: 0, H: 80}, "ab", CellOption{}, nil); err != nil {

@@ -1213,6 +1213,81 @@ func (gp *GoPdf) MultiCell(rectangle *Rect, text string) error {
 	return nil
 }
 
+// MultiCellWithShaper wraps logical text into lines using SplitTextWithOption
+// (defaulting to space-sensitive word wrap when opt.BreakOption is nil),
+// applies shaper (if non-nil) to each wrapped line independently, and renders
+// lines top-to-bottom using opt.
+//
+// Notes:
+//   - Line wrapping measures unshaped logical runes before shaper runs; if
+//     shaper alters glyph advance widths significantly (for example Arabic
+//     ligatures or expanding transforms), lines may wrap early or extend
+//     past rectangle.W.
+//   - If rectangle.H <= 0, height clipping is disabled and all lines render.
+//   - Callers rendering untrusted text should sanitize BiDi control characters
+//     (such as U+202A-U+202E and U+2066-U+2069) inside shaper.
+//   - Text is embedded as shaped glyph IDs with /ToUnicode (without /ActualText),
+//     so PDF copy/paste and search reflect the post-shaper string.
+func (gp *GoPdf) MultiCellWithShaper(rectangle *Rect, text string, opt CellOption, shaper func(string) string) error {
+	if text == "" {
+		return nil
+	}
+	if rectangle == nil {
+		return errors.New("rectangle is nil")
+	}
+	if gp.curr.FontISubset == nil {
+		return errors.New("font not set; call AddTTFFont and SetFont first")
+	}
+
+	breakOpt := opt.BreakOption
+	if breakOpt == nil {
+		breakOpt = &BreakOption{
+			Mode:           BreakModeIndicatorSensitive,
+			BreakIndicator: ' ',
+		}
+	}
+
+	x, y := gp.GetX(), gp.GetY()
+	var totalLineHeight float64
+
+	lines, err := gp.SplitTextWithOption(text, rectangle.W, breakOpt)
+	if err != nil {
+		return err
+	}
+	if len(lines) == 0 {
+		return nil
+	}
+
+	_, lineHeight, _, err := createContent(gp.curr.FontISubset, "", gp.curr.FontSize, gp.curr.FontStyle, gp.curr.CharSpacing, nil)
+	if err != nil {
+		return err
+	}
+	gp.PointsToUnitsVar(&lineHeight)
+
+	lastLine := len(lines) - 1
+	for i, line := range lines {
+		if rectangle.H > 0 && totalLineHeight+lineHeight > rectangle.H {
+			break
+		}
+		rendered := line
+		if shaper != nil {
+			rendered = shaper(line)
+		}
+		lineOpt := opt
+		lineOpt.Align = lineAlign(opt.Align, i == lastLine)
+		if err := gp.CellWithOption(&Rect{W: rectangle.W, H: lineHeight}, rendered, lineOpt); err != nil {
+			return err
+		}
+		gp.Br(lineHeight)
+		gp.SetX(x)
+		totalLineHeight += lineHeight
+	}
+	if opt.Float == Right {
+		gp.SetXY(x+rectangle.W, y)
+	}
+	return nil
+}
+
 // IsFitMultiCell : check whether the rectangle's area is big enough for the text
 func (gp *GoPdf) IsFitMultiCell(rectangle *Rect, text string) (bool, float64, error) {
 	var line []rune

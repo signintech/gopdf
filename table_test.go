@@ -5,6 +5,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/signintech/gopdf"
@@ -400,6 +401,60 @@ func tableTextX(t *testing.T, data []byte, label string) float64 {
 		t.Fatal(err)
 	}
 	return x
+}
+
+func TestTableHeaderHeight(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		height, want float64
+	}{
+		{"default", 0, 25},
+		{"negative", -1, 25},
+		{"shorter", 18, 18},
+		{"taller", 40, 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var pdf gopdf.GoPdf
+			pdf.Start(gopdf.Config{PageSize: gopdf.Rect{W: 200, H: 200}})
+			pdf.AddPage()
+			pdf.SetNoCompression()
+			if err := pdf.AddTTFFont("serif", "./test/res/LiberationSerif-Regular.ttf"); err != nil {
+				t.Fatal(err)
+			}
+			if err := pdf.SetFont("serif", "", 10); err != nil {
+				t.Fatal(err)
+			}
+
+			table := pdf.NewTableLayoutWithOptions(10, 10, 25, 2, gopdf.TableLayoutOptions{HeaderHeight: tc.height})
+			table.AddColumn("Header", 80, "left")
+			table.AddRow([]string{"Body"})
+			// Different line widths distinguish the outer border from the header.
+			table.SetTableStyle(gopdf.CellStyle{BorderStyle: gopdf.BorderStyle{Bottom: true, Width: 2}})
+			table.SetCellStyle(gopdf.CellStyle{FillColor: gopdf.RGBColor{R: 255}})
+			if err := table.DrawTable(); err != nil {
+				t.Fatal(err)
+			}
+			data, err := pdf.GetBytesPdfReturnErr()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// PDF coordinates are measured from the bottom of the page.
+			y := 200 - 10 - tc.want
+			content := string(data)
+			for _, op := range []string{
+				fmt.Sprintf("10.00 %.2f 80.00 %.2f re f", y, tc.want), // header
+				fmt.Sprintf("9.75 %.2f m 90.25 %.2f l S", y, y),       // header border
+				fmt.Sprintf("10.00 %.2f 80.00 25.00 re f", y-25),      // body
+				fmt.Sprintf("10.00 %.2f 80.00 25.00 re f", y-50),      // empty row
+				fmt.Sprintf("9.00 %.2f m 91.00 %.2f l S", y-50, y-50), // outer border
+			} {
+				if !strings.Contains(content, op) {
+					t.Errorf("missing PDF operation %q", op)
+				}
+			}
+		})
+	}
 }
 
 func TestTableHeaderAlignment(t *testing.T) {

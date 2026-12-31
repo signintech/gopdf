@@ -534,6 +534,8 @@ func main(){
 
 ### Table Create
 
+To give the header a different height, use `pdf.NewTableLayoutWithOptions(marginLeft, tableStartY, 25, 5, gopdf.TableLayoutOptions{HeaderHeight: 40})`. This draws a 40-unit header above 25-unit rows. Omitting `HeaderHeight` or setting it to a non-positive value keeps the header at the regular row height.
+
 ```go
 package main
 

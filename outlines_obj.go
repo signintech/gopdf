@@ -54,6 +54,7 @@ func (o *OutlinesObj) SetIndexObjOutlines(index int) {
 
 func (o *OutlinesObj) AddOutline(dest int, title string) {
 	oo := &OutlineObj{title: title, dest: dest, parent: o.index, prev: o.last, next: -1}
+	oo.init(o.getRoot)
 	o.last = o.getRoot().addObj(oo) + 1
 	if o.first <= 0 {
 		o.first = o.last
@@ -68,6 +69,7 @@ func (o *OutlinesObj) AddOutline(dest int, title string) {
 // AddOutlinesWithPosition add outlines with position
 func (o *OutlinesObj) AddOutlinesWithPosition(dest int, title string, y float64) *OutlineObj {
 	oo := &OutlineObj{title: title, dest: dest, parent: o.index, prev: o.last, next: -1, height: y}
+	oo.init(o.getRoot)
 	o.last = o.getRoot().addObj(oo) + 1
 	if o.first <= 0 {
 		o.first = o.last
@@ -96,9 +98,12 @@ type OutlineObj struct { //impl IObj
 	first  int
 	last   int
 	height float64
+
+	getRoot func() *GoPdf
 }
 
 func (o *OutlineObj) init(funcGetRoot func() *GoPdf) {
+	o.getRoot = funcGetRoot
 }
 
 func (o *OutlineObj) SetFirst(first int) {
@@ -160,7 +165,9 @@ func (o *OutlineObj) write(w io.Writer, objID int) error {
 		fmt.Fprintf(w, "  /Last %d 0 R\n", o.last)
 	}
 	fmt.Fprintf(w, "  /Dest [ %d 0 R /XYZ 90 %f 0 ]\n", o.dest, o.height)
-	fmt.Fprintf(w, "  /Title <FEFF%s>\n", encodeUtf8(o.title))
+	if err := writeInfoText(w, "Title", o.title, objID, o.getRoot().protection()); err != nil {
+		return err
+	}
 	io.WriteString(w, ">>\n")
 	return nil
 }

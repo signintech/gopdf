@@ -504,8 +504,10 @@ With the placeholder function(s), you can create a placeholder to define a posit
 
 There are 2 related function(s):
 
-- **PlaceHolderText(...)** used to create a placeholder to fill in text later.
+- **PlaceHolderText(...)** used to create a placeholder to fill in text later. `placeHolderWidth` uses the document's configured unit (`UnitPT`, `UnitMM`, `UnitCM`, `UnitIN`, or `ConversionForUnit`).
 - **FillInPlaceHoldText(...)** used for filling in text into the placeholder that was created with **PlaceHolderText**.
+
+> **Migration note (`PlaceHolderText`, since `v0.42.0`):** If you use `UnitPT`, no changes are needed. If you use `UnitMM`, `UnitCM`, `UnitIN`, or `ConversionForUnit` and added a workaround to adjust `placeHolderWidth`, remove it and pass the real width in your document unit.
 
 Use case: For example, when you want to print the "total number of pages" on every page in pdf file, but you don't know the "total number of pages" until you have created all the pages.
 You can use **func PlaceHolderText** to create the point where you want "total number of pages" to be printed. And then when you have created all the pages so you know the "total number of pages", you call **FillInPlaceHoldText(...)**. This function will take the text (in this case, text is "total number of pages") replace at the point that been created since **func PlaceHolderText**.

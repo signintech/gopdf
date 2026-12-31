@@ -1493,7 +1493,12 @@ func (gp *GoPdf) SplitTextWithOption(text string, width float64, opt *BreakOptio
 }
 
 // [experimental]
-// PlaceHolderText Create a text placehold for fillin text later with function FillInPlaceHoldText.
+// PlaceHolderText creates a text placeholder to fill in later with FillInPlaceHoldText.
+// placeHolderWidth is in the document's configured unit (UnitPT, UnitMM, UnitCM, UnitIN, or ConversionForUnit).
+//
+// Migration note (v0.42.0): Before v0.42.0, placeHolderWidth was converted in the wrong direction
+// for non-point units (UnitMM, UnitCM, UnitIN, or ConversionForUnit). If you use UnitPT, no changes
+// are needed. Otherwise, remove any workaround used to adjust placeHolderWidth and pass the real width.
 func (gp *GoPdf) PlaceHolderText(placeHolderName string, placeHolderWidth float64) error {
 
 	//placeHolderText := fmt.Sprintf("{%s}", placeHolderName)
@@ -1502,7 +1507,8 @@ func (gp *GoPdf) PlaceHolderText(placeHolderName string, placeHolderWidth float6
 		return err
 	}
 
-	gp.PointsToUnitsVar(&placeHolderWidth)
+	x := gp.curr.X
+	gp.UnitsToPointsVar(&placeHolderWidth)
 	err = gp.getContent().appendStreamPlaceHolderText(placeHolderWidth)
 	if err != nil {
 		return err
@@ -1519,6 +1525,7 @@ func (gp *GoPdf) PlaceHolderText(placeHolderName string, placeHolderWidth float6
 			indexOfContent:   indexOfContent,
 			indexInContent:   indexInContent,
 			fontISubset:      fontISubset,
+			x:                x,
 			placeHolderWidth: placeHolderWidth,
 			fontSize:         gp.curr.FontSize,
 			charSpacing:      gp.curr.CharSpacing,
@@ -1550,19 +1557,18 @@ func (gp *GoPdf) FillInPlaceHoldText(placeHolderName string, text string, align 
 		info.fontISubset.AddChars(text)
 		contentText.text = text
 
-		//Calculate position
-		_, _, textWidthPdfUnit, err := createContent(gp.curr.FontISubset, text, info.fontSize, contentText.fontStyle, info.charSpacing, nil)
+		_, _, width, err := createContent(info.fontISubset, text, info.fontSize, contentText.fontStyle, info.charSpacing, nil)
 		if err != nil {
 			return err
 		}
-		width := pointsToUnits(gp.config, textWidthPdfUnit)
 
-		if align == Right {
-			diff := info.placeHolderWidth - width
-			contentText.x = contentText.x + diff
-		} else if align == Center {
-			diff := info.placeHolderWidth - width
-			contentText.x = contentText.x + diff/2
+		// Always align from the original position, even when replacing a prior fill.
+		contentText.x = info.x
+		switch align {
+		case Right:
+			contentText.x += info.placeHolderWidth - width
+		case Center:
+			contentText.x += (info.placeHolderWidth - width) / 2
 		}
 	}
 

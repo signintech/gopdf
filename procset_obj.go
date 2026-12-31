@@ -88,14 +88,18 @@ func (re *RelateFonts) IsContainsFamily(family string) bool {
 	return false
 }
 
-// IsContainsFamilyAndStyle checks if font with same name and style already exists .
+// IsContainsFamilyAndStyle reports whether the given family and style are registered.
 func (re *RelateFonts) IsContainsFamilyAndStyle(family string, style int) bool {
-	for _, rf := range *re {
+	return re.findFamilyAndStyle(family, style) != nil
+}
+
+func (re RelateFonts) findFamilyAndStyle(family string, style int) *RelateFont {
+	for i, rf := range re {
 		if rf.Family == family && rf.Style == style {
-			return true
+			return &re[i]
 		}
 	}
-	return false
+	return nil
 }
 
 // RelateFont is a metadata index for fonts?

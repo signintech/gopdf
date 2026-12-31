@@ -662,6 +662,30 @@ func TestClearValue(t *testing.T) {
 	}
 }
 
+func TestMultiCellLastRuneWraps(t *testing.T) {
+	pdf := setupDefaultA4PDF(t)
+	pdf.AddPage()
+	width, err := pdf.MeasureTextWidth("W")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, height, err := pdf.IsFitMultiCell(&Rect{W: width, H: 100}, "W")
+	if err != nil || height <= 0 {
+		t.Fatalf("measuring one line: height %v, err %v", height, err)
+	}
+
+	for _, lines := range []float64{1, 2} {
+		pdf.SetXY(20, 0)
+		rect := &Rect{W: width, H: lines * height}
+		if err := pdf.MultiCell(rect, "WW"); err != nil {
+			t.Fatal(err)
+		}
+		if got := pdf.GetY(); got != rect.H {
+			t.Errorf("room for %v line(s): cursor at %v, want %v", lines, got, rect.H)
+		}
+	}
+}
+
 func TestMultiCellFloatRight(t *testing.T) {
 	pdf := setupDefaultA4PDF(t)
 	pdf.AddPage()

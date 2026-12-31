@@ -1493,7 +1493,12 @@ func (gp *GoPdf) SplitTextWithOption(text string, width float64, opt *BreakOptio
 }
 
 // [experimental]
-// PlaceHolderText Create a text placehold for fillin text later with function FillInPlaceHoldText.
+// PlaceHolderText creates a text placeholder to fill in later with FillInPlaceHoldText.
+// placeHolderWidth is in the document's configured unit (UnitPT, UnitMM, UnitCM, UnitIN, or ConversionForUnit).
+//
+// Migration note (v0.42.0): Before v0.42.0, placeHolderWidth was converted in the wrong direction
+// for non-point units (UnitMM, UnitCM, UnitIN, or ConversionForUnit). If you use UnitPT, no changes
+// are needed. Otherwise, remove any workaround used to adjust placeHolderWidth and pass the real width.
 func (gp *GoPdf) PlaceHolderText(placeHolderName string, placeHolderWidth float64) error {
 
 	//placeHolderText := fmt.Sprintf("{%s}", placeHolderName)

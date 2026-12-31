@@ -50,6 +50,9 @@ type TableLayoutOptions struct {
 	// AlignHeadersWithColumns applies each column's AddColumn alignment to its
 	// header. By default, all headers are centered.
 	AlignHeadersWithColumns bool
+	// HeaderHeight sets the height of the header row in document units.
+	// A non-positive value uses the regular row height.
+	HeaderHeight float64
 }
 
 type TableLayout interface {
@@ -177,6 +180,11 @@ func (t *tableLayout) DrawTable() error {
 	x := t.startX
 	y := t.startY
 
+	headerHeight := t.rowHeight
+	if t.options.HeaderHeight > 0 {
+		headerHeight = t.options.HeaderHeight
+	}
+
 	// Draw the header row
 	for _, col := range t.columns {
 		align := "center"
@@ -187,7 +195,7 @@ func (t *tableLayout) DrawTable() error {
 			x,
 			y,
 			col.width,
-			t.rowHeight,
+			headerHeight,
 			col.header,
 			align,
 			true, /*isHeader*/
@@ -197,7 +205,7 @@ func (t *tableLayout) DrawTable() error {
 		}
 		x += col.width
 	}
-	y += t.rowHeight
+	y += headerHeight
 
 	// Draw the data rows
 	for _, row := range t.rows {
@@ -246,15 +254,11 @@ func (t *tableLayout) DrawTable() error {
 	}
 
 	// Draw the outer border of the table and header
-	if err := t.drawTableAndHeaderBorder(); err != nil {
-		return err
-	}
-
-	return nil
+	return t.drawTableAndHeaderBorder(headerHeight)
 }
 
 // Draws the outer border of the table and header
-func (t *tableLayout) drawTableAndHeaderBorder() error {
+func (t *tableLayout) drawTableAndHeaderBorder(headerHeight float64) error {
 	x1 := t.startX
 	y1 := t.startY
 	x2 := t.startX
@@ -264,6 +268,9 @@ func (t *tableLayout) drawTableAndHeaderBorder() error {
 		x2 += col.width
 	}
 
+	// The first row uses the header height instead of the regular row height.
+	y2 += headerHeight - t.rowHeight
+
 	// Draw borders of the table
 	err := t.drawBorder(x1, y1, x2, y2, t.tableStyle.BorderStyle)
 	if err != nil {
@@ -271,7 +278,7 @@ func (t *tableLayout) drawTableAndHeaderBorder() error {
 	}
 
 	// Draw borders of the header
-	return t.drawBorder(x1, y1, x2, y1+t.rowHeight, t.headerStyle.BorderStyle)
+	return t.drawBorder(x1, y1, x2, y1+headerHeight, t.headerStyle.BorderStyle)
 }
 
 // Draws a single cell of the table

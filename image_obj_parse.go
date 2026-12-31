@@ -308,6 +308,7 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompr
 
 	var pal []byte
 	var trns []byte
+	var palAlpha []byte
 	var data []byte
 	for {
 		n, err := readUInt(f)
@@ -350,6 +351,7 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompr
 				}
 				trns = []byte{t[1], t[3], t[5]}
 			} else {
+				palAlpha = t
 				pos := strings.Index(string(t), "\x00")
 				if pos >= 0 {
 					trns = []byte{byte(pos)}
@@ -491,9 +493,75 @@ func parsePng(f *bytes.Reader, info *imgInfo, imgConfig image.Config, maxDecompr
 
 	} else {
 		info.data = data
+
+		if colspace == "Indexed" && !isColorKeyAlpha(palAlpha) {
+			alpha, err := indexedPngAlpha(f, palAlpha, maxDecompressedSize)
+			if err != nil {
+				return err
+			}
+			info.smask, err = compress(alpha)
+			if err != nil {
+				return err
+			}
+			info.trns = nil
+		}
 	}
 
 	return nil
+}
+
+// isColorKeyAlpha reports whether the alpha values of a palette hide at most
+// one entry and leave the others opaque, which a color key mask can express.
+func isColorKeyAlpha(palAlpha []byte) bool {
+	hidden := 0
+	for _, a := range palAlpha {
+		switch a {
+		case 0:
+			hidden++
+		case 255:
+		default:
+			return false
+		}
+	}
+	return hidden <= 1
+}
+
+// indexedPngAlpha returns the alpha channel of a PNG with a palette as the rows
+// of an 8-bit grayscale PNG, each with a filter type byte before it. Palette
+// entries that palAlpha does not cover are opaque.
+func indexedPngAlpha(f *bytes.Reader, palAlpha []byte, maxDecompressedSize int64) ([]byte, error) {
+	f.Seek(0, 0)
+	config, err := png.DecodeConfig(f)
+	if err != nil {
+		return nil, err
+	}
+	rowLen := 1 + int64(config.Width)
+	if int64(config.Height) > maxDecompressedSize/rowLen {
+		return nil, fmt.Errorf("PNG decompressed size exceeds limit")
+	}
+
+	f.Seek(0, 0)
+	img, err := png.Decode(f)
+	if err != nil {
+		return nil, err
+	}
+	paletted, ok := img.(*image.Paletted)
+	if !ok {
+		return nil, errors.New("PNG has no palette")
+	}
+
+	alpha := make([]byte, 0, rowLen*int64(config.Height))
+	for y := 0; y < config.Height; y++ {
+		alpha = append(alpha, 0) // filter type None
+		for _, index := range paletted.Pix[y*paletted.Stride:][:config.Width] {
+			if int(index) < len(palAlpha) {
+				alpha = append(alpha, palAlpha[index])
+			} else {
+				alpha = append(alpha, 255)
+			}
+		}
+	}
+	return alpha, nil
 }
 
 func pngExpectedSize(w, h int, bpc0 byte, ct0 byte, maxDecompressedSize int64) (int64, error) {

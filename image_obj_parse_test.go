@@ -2,6 +2,7 @@ package gopdf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
@@ -98,6 +99,108 @@ func TestParsePngTrnsColorKey(t *testing.T) {
 				t.Fatalf("trns = %v, want %v", info.trns, tc.want)
 			}
 		})
+	}
+}
+
+// indexedPng encodes a 3x2 PNG with a palette of colors that have the given
+// alpha values. Its pixels use the entries of the palette in turn.
+func indexedPng(t *testing.T, alpha []byte) []byte {
+	t.Helper()
+	var palette color.Palette
+	for i, a := range alpha {
+		palette = append(palette, color.NRGBA{R: byte(i), G: 10, B: 20, A: a})
+	}
+	img := image.NewPaletted(image.Rect(0, 0, 3, 2), palette)
+	for i := range img.Pix {
+		img.Pix[i] = byte(i % len(alpha))
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	return b.Bytes()
+}
+
+func TestParsePngPaletteAlpha(t *testing.T) {
+	// More than 16 colors make an 8-bit image, fewer than 5 a 2-bit one.
+	manyColors := make([]byte, 20)
+	copy(manyColors, []byte{0, 0, 51, 102, 255, 204})
+
+	cases := []struct {
+		name  string
+		alpha []byte
+		want  []byte // rows of the soft mask, each after a filter type byte
+	}{
+		{"partly transparent", []byte{0, 128, 255}, []byte{0, 0, 128, 255, 0, 0, 128, 255}},
+		{"no hidden color", []byte{64, 255}, []byte{0, 64, 255, 64, 0, 255, 64, 255}},
+		{"two hidden colors", []byte{0, 0, 255}, []byte{0, 0, 0, 255, 0, 0, 0, 255}},
+		{"opaque colors at the end", []byte{128, 255, 255}, []byte{0, 128, 255, 255, 0, 128, 255, 255}},
+		{"8-bit", manyColors, []byte{0, 0, 0, 51, 0, 102, 255, 204}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			info, err := parseImg(bytes.NewReader(indexedPng(t, tc.alpha)))
+			if err != nil {
+				t.Fatalf("parseImg: %v", err)
+			}
+			zr, err := zlib.NewReader(bytes.NewReader(info.smask))
+			if err != nil {
+				t.Fatalf("soft mask: %v", err)
+			}
+			got, err := io.ReadAll(zr)
+			if err != nil {
+				t.Fatalf("soft mask: %v", err)
+			}
+			if !bytes.Equal(got, tc.want) {
+				t.Errorf("soft mask = %v, want %v", got, tc.want)
+			}
+			if len(info.trns) > 0 {
+				t.Errorf("trns = %v, want none next to a soft mask", info.trns)
+			}
+		})
+	}
+
+	// One hidden color and otherwise opaque ones need only a color key mask.
+	info, err := parseImg(bytes.NewReader(indexedPng(t, []byte{255, 0, 255})))
+	if err != nil {
+		t.Fatalf("parseImg: %v", err)
+	}
+	if !bytes.Equal(info.trns, []byte{1}) || len(info.smask) > 0 {
+		t.Errorf("trns = %v and a soft mask of %d bytes, want trns [1] and no soft mask", info.trns, len(info.smask))
+	}
+}
+
+func TestPngPaletteAlphaInPdf(t *testing.T) {
+	raw := indexedPng(t, []byte{0, 128, 255})
+	draw := func(config ImageConfig) (string, error) {
+		holder, err := ImageHolderByBytes(raw)
+		if err != nil {
+			return "", err
+		}
+		var pdf GoPdf
+		pdf.Start(Config{PageSize: *PageSizeA4, Image: config})
+		pdf.AddPage()
+		if err := pdf.ImageByHolder(holder, 0, 0, &Rect{W: 10, H: 10}); err != nil {
+			return "", err
+		}
+		out, err := pdf.GetBytesPdfReturnErr()
+		return string(out), err
+	}
+
+	out, err := draw(ImageConfig{})
+	if err != nil {
+		t.Fatalf("draw: %v", err)
+	}
+	if !strings.Contains(out, "/ColorSpace [/Indexed") || !strings.Contains(out, "/SMask ") || strings.Contains(out, "/Mask [") {
+		t.Error("want an indexed image with a soft mask and no color key mask")
+	}
+
+	// The soft mask takes 2*(1+3) bytes.
+	if _, err := draw(ImageConfig{MaxPngDecompressedSize: 8}); err != nil {
+		t.Errorf("soft mask of the maximum size: %v", err)
+	}
+	if _, err := draw(ImageConfig{MaxPngDecompressedSize: 7}); err == nil {
+		t.Error("expected error when the soft mask exceeds MaxPngDecompressedSize, got nil")
 	}
 }
 

@@ -11,7 +11,8 @@ import (
 type ContentObj struct { //impl IObj
 	listCache listCacheContent
 	//text bytes.Buffer
-	getRoot func() *GoPdf
+	getRoot        func() *GoPdf
+	indexOfPageObj int // page that shows this content, -1 if there is none
 }
 
 func (c *ContentObj) protection() *PDFProtection {

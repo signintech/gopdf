@@ -2273,7 +2273,6 @@ func (gp *GoPdf) prepare() {
 	}
 
 	if gp.indexOfPagesObj != -1 {
-		indexCurrPage := -1
 		pagesObj := gp.pdfObjs[gp.indexOfPagesObj].(*PagesObj)
 		pagesObj.Kids = ""
 		pagesObj.PageCount = 0
@@ -2286,10 +2285,10 @@ func (gp *GoPdf) prepare() {
 				gp.pdfObjs[i].(*PageObj).Contents = ""
 				pagesObj.Kids = fmt.Sprintf("%s %d 0 R ", pagesObj.Kids, i+1)
 				pagesObj.PageCount++
-				indexCurrPage = i
 			case "Content":
-				if indexCurrPage != -1 {
-					gp.pdfObjs[indexCurrPage].(*PageObj).Contents = fmt.Sprintf("%s %d 0 R ", gp.pdfObjs[indexCurrPage].(*PageObj).Contents, i+1)
+				if indexOfPage := gp.pdfObjs[i].(*ContentObj).indexOfPageObj; indexOfPage != -1 {
+					page := gp.pdfObjs[indexOfPage].(*PageObj)
+					page.Contents = fmt.Sprintf("%s %d 0 R ", page.Contents, i+1)
 				}
 			case "Font":
 				tmpfont := gp.pdfObjs[i].(*FontObj)
@@ -2369,6 +2368,7 @@ func (gp *GoPdf) getContent() *ContentObj {
 		content.init(func() *GoPdf {
 			return gp
 		})
+		content.indexOfPageObj = gp.curr.IndexOfPageObj
 		gp.indexOfContent = gp.addObj(content)
 	} else {
 		content = gp.pdfObjs[gp.indexOfContent].(*ContentObj)
@@ -2478,16 +2478,32 @@ func (gp *GoPdf) IsCurrFontContainGlyph(r rune) (bool, error) {
 
 // SetPage set current page
 func (gp *GoPdf) SetPage(pageno int) error {
-	var pageIndex int
-	for i := 0; i < len(gp.pdfObjs); i++ {
-		switch gp.pdfObjs[i].(type) {
-		case *ContentObj:
-			pageIndex += 1
-			if pageIndex == pageno {
-				gp.indexOfContent = i
-				return nil
+	pageCount := 0
+	for i, obj := range gp.pdfObjs {
+		page, ok := obj.(*PageObj)
+		if !ok {
+			continue
+		}
+		pageCount++
+		if pageCount != pageno {
+			continue
+		}
+
+		gp.curr.IndexOfPageObj = i
+		gp.curr.pageSize = &gp.config.PageSize
+		if !page.pageOption.isEmpty() {
+			gp.curr.pageSize = page.pageOption.PageSize
+		}
+
+		// A page without content gets it when something is drawn on it.
+		gp.indexOfContent = -1
+		for j, obj := range gp.pdfObjs {
+			if content, ok := obj.(*ContentObj); ok && content.indexOfPageObj == i {
+				gp.indexOfContent = j
+				break
 			}
 		}
+		return nil
 	}
 
 	return errors.New("invalid page number")

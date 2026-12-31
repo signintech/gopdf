@@ -2428,30 +2428,37 @@ func (gp *GoPdf) getCachedTransparency(transparency *Transparency) (*Transparenc
 }
 
 func (gp *GoPdf) saveTransparency(transparency *Transparency) (*Transparency, error) {
-	cached, ok := gp.curr.transparencyMap.Find(*transparency)
-	if ok {
-		return &cached, nil
-	} else if transparency.Alpha != DefaultAplhaValue {
-		bm := transparency.BlendModeType
-		opts := ExtGStateOptions{
-			BlendMode:     &bm,
-			StrokingCA:    &transparency.Alpha,
-			NonStrokingCa: &transparency.Alpha,
-		}
-
-		extGState, err := GetCachedExtGState(opts, gp)
-		if err != nil {
-			return nil, err
-		}
-
-		transparency.extGStateIndex = extGState.Index + 1
-
-		gp.curr.transparencyMap.Save(*transparency)
-
-		return transparency, nil
+	t := *transparency
+	if t.BlendModeType == "" {
+		t.BlendModeType = NormalBlendMode
 	}
 
-	return nil, nil
+	// Opaque drawing with the normal blend mode is the default graphics state.
+	if t.Alpha == DefaultAplhaValue && t.BlendModeType == NormalBlendMode {
+		return nil, nil
+	}
+
+	cached, ok := gp.curr.transparencyMap.Find(t)
+	if ok {
+		return &cached, nil
+	}
+
+	opts := ExtGStateOptions{
+		BlendMode:     &t.BlendModeType,
+		StrokingCA:    &t.Alpha,
+		NonStrokingCa: &t.Alpha,
+	}
+
+	extGState, err := GetCachedExtGState(opts, gp)
+	if err != nil {
+		return nil, err
+	}
+
+	t.extGStateIndex = extGState.Index + 1
+
+	gp.curr.transparencyMap.Save(t)
+
+	return &t, nil
 }
 
 // IsCurrFontContainGlyph defines is current font contains to a glyph

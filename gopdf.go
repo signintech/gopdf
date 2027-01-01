@@ -1353,7 +1353,8 @@ func (gp *GoPdf) SplitTextWithOption(text string, width float64, opt *BreakOptio
 	}
 	var lineText []rune
 	var lineTexts []string
-	utf8Texts := []rune(text)
+	// Treat a Windows line ending as one break before measuring any glyphs.
+	utf8Texts := []rune(strings.ReplaceAll(text, "\r\n", "\n"))
 	utf8TextsLen := len(utf8Texts) // utf8 string quantity
 	if utf8TextsLen == 0 {
 		return lineTexts, ErrEmptyString

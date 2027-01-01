@@ -1349,10 +1349,17 @@ func (gp *GoPdf) IsFitMultiCellWithNewline(rectangle *Rect, text string) (bool, 
 	r := *rectangle
 	strs := strings.Split(text, "\n")
 
-	for _, s := range strs {
+	for i, s := range strs {
 		ok, height, err := gp.IsFitMultiCell(&r, s)
 		if err != nil || !ok {
 			return false, 0, err
+		}
+		// A blank line still takes a line, unless it follows the final newline.
+		if s == "" && i < len(strs)-1 {
+			height, err = gp.MeasureCellHeightByText(s)
+			if err != nil || height > r.H {
+				return false, 0, err
+			}
 		}
 		r.H -= height
 	}

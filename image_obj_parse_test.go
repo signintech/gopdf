@@ -337,3 +337,52 @@ func TestConfigImageMaxPngDecompressedSize(t *testing.T) {
 		t.Fatal("expected error when alpha PNG exceeds Config.Image.MaxPngDecompressedSize, got nil")
 	}
 }
+
+func TestPNG16BitSamples(t *testing.T) {
+	gray := image.NewGray16(image.Rect(0, 0, 2, 1))
+	gray.SetGray16(1, 0, color.Gray16{Y: 0xffff})
+	rgb := image.NewRGBA64(image.Rect(0, 0, 1, 1))
+	rgb.SetRGBA64(0, 0, color.RGBA64{R: 1, G: 256, B: 65535, A: 65535})
+	for _, tc := range []struct {
+		img   image.Image
+		space string
+		key   []byte
+		mask  string
+	}{
+		{gray, "DeviceGray", []byte{0xff, 0xff}, "/Mask [ 65535 65535 ]"},
+		{rgb, "DeviceRGB", []byte{0, 1, 1, 0, 255, 255}, "/Mask [ 1 1 256 256 65535 65535 ]"},
+	} {
+		t.Run(tc.space, func(t *testing.T) {
+			raw := pngWithTrns(t, tc.img, tc.key)
+			info, err := parseImg(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.colspace != tc.space || info.bitsPerComponent != "16" {
+				t.Fatalf("got %s at %s bits", info.colspace, info.bitsPerComponent)
+			}
+			var props bytes.Buffer
+			if err := writeImgProps(&props, info, false); err != nil {
+				t.Fatal(err)
+			}
+			fields := strings.Join(strings.Fields(props.String()), " ")
+			if strings.Count(fields, "/BitsPerComponent 16") != 2 || !strings.Contains(fields, tc.mask) {
+				t.Fatalf("unexpected image properties: %s", fields)
+			}
+		})
+	}
+}
+
+func TestImageFromGray16(t *testing.T) {
+	img := image.NewGray16(image.Rect(0, 0, 2, 1))
+	img.SetGray16(1, 0, color.Gray16{Y: 0xffff})
+	var pdf GoPdf
+	pdf.Start(Config{PageSize: *PageSizeA4})
+	pdf.AddPage()
+	if err := pdf.ImageFrom(img, 0, 0, &Rect{W: 20, H: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(pdf.GetBytesPdf(), []byte("/BitsPerComponent 16")) {
+		t.Fatal("missing 16-bit image in PDF")
+	}
+}

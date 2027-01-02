@@ -709,6 +709,23 @@ func TestMultiCellFloatRight(t *testing.T) {
 	}
 }
 
+func TestSplitTextCRLF(t *testing.T) {
+	pdf := setupDefaultA4PDF(t)
+	width, err := pdf.MeasureTextWidth("first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, opt := range []*BreakOption{nil, {Mode: BreakModeIndicatorSensitive, BreakIndicator: ' '}} {
+		lines, err := pdf.SplitTextWithOption("first\r\n\r\nlast", width+0.1, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"first", "", "last"}; !reflect.DeepEqual(lines, want) {
+			t.Errorf("got %q, want %q", lines, want)
+		}
+	}
+}
+
 func TestSplitTextNarrowerThanOneRune(t *testing.T) {
 	pdf := setupDefaultA4PDF(t)
 	width, err := pdf.MeasureTextWidth("W")

@@ -49,7 +49,7 @@ func (o *OutlinesObj) write(w io.Writer, objID int) error {
 }
 
 func (o *OutlinesObj) SetIndexObjOutlines(index int) {
-	o.index = index
+	o.index = index + 1
 }
 
 func (o *OutlinesObj) AddOutline(dest int, title string) {

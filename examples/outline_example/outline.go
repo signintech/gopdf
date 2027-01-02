@@ -2,25 +2,20 @@ package outline_example
 
 import (
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/signintech/gopdf"
 )
 
-func GetFont(pdf *gopdf.GoPdf, fontPath string) (err error) {
-	b, err := os.Open(fontPath)
-	if err != nil {
-		return err
-	}
-	err = pdf.AddTTFFontByReader("Ubuntu-L", b)
-	if err != nil {
-		return err
-	}
-	return err
+func GetFont(pdf *gopdf.GoPdf, fontPath string) error {
+	return pdf.AddTTFFont("Ubuntu-L", fontPath)
 }
 
-func OutlineWithPositionExample() (err error) {
+func OutlineWithPositionExample() error {
+	return writeOutlineWithPosition(fmt.Sprintf("./outline_demo_%d.pdf", time.Now().Unix()-1637580000))
+}
+
+func writeOutlineWithPosition(path string) (err error) {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
 	err = GetFont(pdf, "./Ubuntu-L.ttf")
@@ -66,15 +61,15 @@ func OutlineWithPositionExample() (err error) {
 
 	pdf.AddPage()
 
-	err = pdf.WritePdf(fmt.Sprintf("./outline_demo_%d.pdf", time.Now().Unix()-1637580000))
-	if err != nil {
-		return err
-	}
-	return err
+	return pdf.WritePdf(path)
 }
 
 // OutlineWithLevelExample outlines with multiple level
-func OutlineWithLevelExample() (err error) {
+func OutlineWithLevelExample() error {
+	return writeOutlineWithLevel("./outline_demo.pdf")
+}
+
+func writeOutlineWithLevel(path string) (err error) {
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
 	err = GetFont(pdf, "./Ubuntu-L.ttf")
@@ -174,9 +169,5 @@ func OutlineWithLevelExample() (err error) {
 	// parse outline nodes
 	outlineNodes.Parse()
 
-	err = pdf.WritePdf(fmt.Sprintf("./outline_demo.pdf"))
-	if err != nil {
-		return err
-	}
-	return err
+	return pdf.WritePdf(path)
 }

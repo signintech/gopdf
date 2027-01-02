@@ -575,7 +575,7 @@ func main() {
 	pdf.AddTTFFont("font1", "test/res/LiberationSerif-Regular.ttf")
 	pdf.SetFont("font1", "", 11)
 
-	pdf.AddTTFFont("font2", "test/res/DejaVuSans-Subset.ttf")
+	pdf.AddTTFFont("font2", "examples/outline_example/Ubuntu-L.ttf")
 	pdf.SetFont("font2", "", 11)
 
 	// Set the starting Y position for the table
